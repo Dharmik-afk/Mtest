@@ -6,7 +6,7 @@ import :format;
 
 export namespace mtest::detail {
 
-struct expr_result {
+struct ExprResult {
     bool passed{false};
     std::string expanded;
 
@@ -15,14 +15,26 @@ struct expr_result {
     }
 };
 
+template <typename L, typename R>
+constexpr ExprResult make_expr_result(bool ok, const L& lhs, const R& rhs, std::string_view op) {
+    if consteval {
+        return ExprResult{ok, {}};
+    } else {
+        if (ok) {
+            return ExprResult{true, {}};
+        }
+        return ExprResult{false, stringify(lhs) + " " + std::string{op} + " " + stringify(rhs)};
+    }
+}
+
 template <typename T>
-class expr_lhs_ref {
+class ExprLhsRef {
 public:
-    constexpr explicit expr_lhs_ref(T val) noexcept : val_(static_cast<T>(val)) {}
-    expr_lhs_ref(const expr_lhs_ref&) = delete;
-    expr_lhs_ref(expr_lhs_ref&&) = delete;
-    expr_lhs_ref& operator=(const expr_lhs_ref&) = delete;
-    expr_lhs_ref& operator=(expr_lhs_ref&&) = delete;
+    constexpr explicit ExprLhsRef(T val) noexcept : val_(static_cast<T>(val)) {}
+    ExprLhsRef(const ExprLhsRef&) = delete;
+    ExprLhsRef(ExprLhsRef&&) = delete;
+    ExprLhsRef& operator=(const ExprLhsRef&) = delete;
+    ExprLhsRef& operator=(ExprLhsRef&&) = delete;
 
     constexpr const auto& value() const noexcept {
         return val_;
@@ -33,64 +45,58 @@ public:
     }
 
     template <typename R>
-    friend expr_result operator==(const expr_lhs_ref& lhs, const R& rhs) {
-        const bool ok = static_cast<bool>(lhs.val_ == rhs);
-        return expr_result{ok, ok ? std::string{} : stringify(lhs.val_) + " == " + stringify(rhs)};
+    friend constexpr ExprResult operator==(const ExprLhsRef& lhs, const R& rhs) {
+        return make_expr_result(static_cast<bool>(lhs.val_ == rhs), lhs.val_, rhs, "==");
     }
 
     template <typename R>
-    friend expr_result operator!=(const expr_lhs_ref& lhs, const R& rhs) {
-        const bool ok = static_cast<bool>(lhs.val_ != rhs);
-        return expr_result{ok, ok ? std::string{} : stringify(lhs.val_) + " != " + stringify(rhs)};
+    friend constexpr ExprResult operator!=(const ExprLhsRef& lhs, const R& rhs) {
+        return make_expr_result(static_cast<bool>(lhs.val_ != rhs), lhs.val_, rhs, "!=");
     }
 
     template <typename R>
-    friend expr_result operator<(const expr_lhs_ref& lhs, const R& rhs) {
-        const bool ok = static_cast<bool>(lhs.val_ < rhs);
-        return expr_result{ok, ok ? std::string{} : stringify(lhs.val_) + " < " + stringify(rhs)};
+    friend constexpr ExprResult operator<(const ExprLhsRef& lhs, const R& rhs) {
+        return make_expr_result(static_cast<bool>(lhs.val_ < rhs), lhs.val_, rhs, "<");
     }
 
     template <typename R>
-    friend expr_result operator<=(const expr_lhs_ref& lhs, const R& rhs) {
-        const bool ok = static_cast<bool>(lhs.val_ <= rhs);
-        return expr_result{ok, ok ? std::string{} : stringify(lhs.val_) + " <= " + stringify(rhs)};
+    friend constexpr ExprResult operator<=(const ExprLhsRef& lhs, const R& rhs) {
+        return make_expr_result(static_cast<bool>(lhs.val_ <= rhs), lhs.val_, rhs, "<=");
     }
 
     template <typename R>
-    friend expr_result operator>(const expr_lhs_ref& lhs, const R& rhs) {
-        const bool ok = static_cast<bool>(lhs.val_ > rhs);
-        return expr_result{ok, ok ? std::string{} : stringify(lhs.val_) + " > " + stringify(rhs)};
+    friend constexpr ExprResult operator>(const ExprLhsRef& lhs, const R& rhs) {
+        return make_expr_result(static_cast<bool>(lhs.val_ > rhs), lhs.val_, rhs, ">");
     }
 
     template <typename R>
-    friend expr_result operator>=(const expr_lhs_ref& lhs, const R& rhs) {
-        const bool ok = static_cast<bool>(lhs.val_ >= rhs);
-        return expr_result{ok, ok ? std::string{} : stringify(lhs.val_) + " >= " + stringify(rhs)};
+    friend constexpr ExprResult operator>=(const ExprLhsRef& lhs, const R& rhs) {
+        return make_expr_result(static_cast<bool>(lhs.val_ >= rhs), lhs.val_, rhs, ">=");
     }
 
     template <typename R>
     void operator&(const R&) const {
-        static_assert(false, "Parenthesize bitwise '&' expressions inside MTEST_EXPECT / MTEST_REQUIRE");
+        static_assert(false, "Parenthesize bitwise '&' expressions inside EXPECT / REQUIRE");
     }
 
     template <typename R>
     void operator|(const R&) const {
-        static_assert(false, "Parenthesize bitwise '|' expressions inside MTEST_EXPECT / MTEST_REQUIRE");
+        static_assert(false, "Parenthesize bitwise '|' expressions inside EXPECT / REQUIRE");
     }
 
     template <typename R>
     void operator^(const R&) const {
-        static_assert(false, "Parenthesize bitwise '^' expressions inside MTEST_EXPECT / MTEST_REQUIRE");
+        static_assert(false, "Parenthesize bitwise '^' expressions inside EXPECT / REQUIRE");
     }
 
 private:
     T val_;
 };
 
-struct expr_lhs {
+struct ExprLhs {
     template <typename T>
-    constexpr expr_lhs_ref<const T&> operator<=(const T& val) const noexcept {
-        return expr_lhs_ref<const T&>{val};
+    constexpr ExprLhsRef<const T&> operator<=(const T& val) const noexcept {
+        return ExprLhsRef<const T&>{val};
     }
 };
 

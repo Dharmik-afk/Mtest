@@ -7,75 +7,89 @@ import sample_math;
 
 namespace {
 
-struct counter_fixture {
+struct CounterFixture {
     int base = 100;
     int bonus = 23;
     int compute() const noexcept { return base + bonus; }
 };
 
-struct guard_probe {
+struct GuardProbe {
     bool ok() const noexcept { return true; }
 };
 
+int g_macro_hook_counter = 0;
+
 } // namespace
 
-MTEST_SUITE_BEGIN("macros_hybrid")
+SUITE_BEGIN("macros_hybrid", "[hybrid]")
 
-MTEST_CASE("expression decomposition without import std", "[macros][expr]") {
+BEFORE_EACH() {
+    ++g_macro_hook_counter;
+}
+
+AFTER_EACH() {
+    --g_macro_hook_counter;
+}
+
+TEST("expression decomposition without import std", "[macros][expr]") {
     const int a = 7;
     const int b = 7;
     const bool flag = true;
     const bool off = false;
-    const guard_probe probe{};
-    const guard_probe* ptr = &probe;
-    const guard_probe* null_ptr = nullptr;
+    const GuardProbe probe{};
+    const GuardProbe* ptr = &probe;
+    const GuardProbe* null_ptr = nullptr;
     const unsigned flags = 0x06u;
     const unsigned mask = 0x02u;
 
-    MTEST_EXPECT(a == b);
-    MTEST_EXPECT(a + 1 == 8);
-    MTEST_EXPECT(a < 10);
-    MTEST_EXPECT(flag);
-    MTEST_EXPECT_FALSE(off);
-    MTEST_EXPECT_FALSE(a == 99);
-    MTEST_EXPECT(ptr != nullptr && ptr->ok());
-    MTEST_EXPECT(null_ptr == nullptr || null_ptr->ok());
-    MTEST_EXPECT((flags & mask) != 0u);
-    MTEST_REQUIRE(a == 7);
+    EXPECT_EQ(g_macro_hook_counter, 1);
+    EXPECT(a == b);
+    EXPECT(a + 1 == 8);
+    EXPECT(a < 10);
+    EXPECT(flag);
+    EXPECT_FALSE(off);
+    EXPECT_FALSE(a == 99);
+    EXPECT(ptr != nullptr && ptr->ok());
+    EXPECT(null_ptr == nullptr || null_ptr->ok());
+    EXPECT((flags & mask) != 0u);
+    REQUIRE(a == 7);
 }
 
-MTEST_SUITE_BEGIN("nested_macros_suite")
+SUITE_BEGIN("nested_macros_suite")
 
-MTEST_CASE("nested suite name lookup") {
-    MTEST_EXPECT_EQ(sample::add(3, 4), 7);
-    MTEST_REQUIRE_NE(sample::add(3, 4), 8);
-    MTEST_EXPECT_LT(1, 2);
-    MTEST_EXPECT_LE(2, 2);
-    MTEST_EXPECT_GT(5, 2);
-    MTEST_EXPECT_GE(5, 5);
-    MTEST_EXPECT_NEAR(1.0, 1.0005, 0.001);
+TEST("nested suite inherits parent hooks and composes name") {
+    EXPECT_EQ(g_macro_hook_counter, 1);
+    EXPECT_EQ(sample::add(3, 4), 7);
+    REQUIRE_NE(sample::add(3, 4), 8);
+    EXPECT_LT(1, 2);
+    EXPECT_LE(2, 2);
+    EXPECT_GT(5, 2);
+    EXPECT_GE(5, 5);
+    EXPECT_NEAR(1.0, 1.0005, 0.001);
 }
 
-MTEST_SUITE_END()
+SUITE_END()
 
-MTEST_FIXTURE(counter_fixture, "fixture inheritance works", "[fixture]") {
-    MTEST_INFO("checking counter_fixture state");
-    MTEST_EXPECT_EQ(compute(), 123);
+FIXTURE(CounterFixture, "fixture inheritance works", "[fixture]") {
+    INFO("checking CounterFixture state");
+    EXPECT_EQ(compute(), 123);
     base = 200;
-    MTEST_REQUIRE_EQ(compute(), 223);
+    REQUIRE_EQ(compute(), 223);
 }
 
-MTEST_CASE("exception assertion macros") {
-    MTEST_EXPECT_THROWS(sample::safe_div(10, 0), sample::divide_by_zero_error);
-    MTEST_REQUIRE_THROWS(sample::safe_div(10, 0), sample::divide_by_zero_error);
-    MTEST_EXPECT_ANY_THROW(sample::safe_div(1, 0));
-    MTEST_EXPECT_NO_THROW(sample::safe_div(10, 2));
-    MTEST_REQUIRE_NO_THROW(sample::safe_div(10, 2));
+TEST("exception assertion macros") {
+    EXPECT_THROWS(sample::safe_div(10, 0), sample::DivideByZeroError);
+    REQUIRE_THROWS(sample::safe_div(10, 0), sample::DivideByZeroError);
+    EXPECT_THROWS(sample::safe_div(1, 0));
+    REQUIRE_THROWS(sample::safe_div(1, 0));
+    EXPECT_NO_THROW(sample::safe_div(10, 2));
+    REQUIRE_NO_THROW(sample::safe_div(10, 2));
 }
 
-MTEST_SUITE_END()
+SUITE_END()
 
 // Outside any suite falls back to empty suite name.
-MTEST_CASE("outside any suite falls back to empty suite") {
-    MTEST_EXPECT_EQ(sample::safe_div(42, 6), 7);
+TEST("outside any suite falls back to empty suite") {
+    EXPECT_EQ(sample::safe_div(42, 6), 7);
+    EXPECT_EQ(g_macro_hook_counter, 0);
 }

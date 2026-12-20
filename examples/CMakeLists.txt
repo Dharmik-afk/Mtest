@@ -27,7 +27,4 @@ set_target_properties(calc PROPERTIES
     CXX_SCAN_FOR_MODULES ON
 )
 
-mtest_add_test_executable(calc_tests
-    SOURCES calc_test.cpp
-    LIBS calc
-)
+mtest_add_test(calc_tests calc_test.cpp LIBS calc)

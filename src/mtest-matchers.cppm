@@ -7,10 +7,13 @@ import :format;
 export namespace mtest {
 
 template <typename M, typename T>
-concept matcher = requires(const M& m, const T& value) {
+concept Matcher = requires(const M& m, const T& value) {
     { m.match(value) } -> std::convertible_to<bool>;
     { m.describe() } -> std::convertible_to<std::string>;
 };
+
+template <typename M, typename T>
+concept matcher = Matcher<M, T>;
 
 } // namespace mtest
 
@@ -32,11 +35,11 @@ std::string describe_mismatch_for(const M& m, const T& value) {
 export namespace mtest::matchers {
 
 template <typename Expected>
-struct eq_matcher {
+struct EqMatcher {
     Expected expected;
 
     template <typename T>
-    bool match(const T& value) const {
+    constexpr bool match(const T& value) const {
         return static_cast<bool>(value == expected);
     }
 
@@ -46,11 +49,11 @@ struct eq_matcher {
 };
 
 template <typename Expected>
-struct ne_matcher {
+struct NeMatcher {
     Expected expected;
 
     template <typename T>
-    bool match(const T& value) const {
+    constexpr bool match(const T& value) const {
         return static_cast<bool>(value != expected);
     }
 
@@ -60,44 +63,44 @@ struct ne_matcher {
 };
 
 template <typename Bound>
-struct lt_matcher {
+struct LtMatcher {
     Bound bound;
     template <typename T>
-    bool match(const T& value) const { return static_cast<bool>(value < bound); }
+    constexpr bool match(const T& value) const { return static_cast<bool>(value < bound); }
     std::string describe() const { return "is < " + stringify(bound); }
 };
 
 template <typename Bound>
-struct le_matcher {
+struct LeMatcher {
     Bound bound;
     template <typename T>
-    bool match(const T& value) const { return static_cast<bool>(value <= bound); }
+    constexpr bool match(const T& value) const { return static_cast<bool>(value <= bound); }
     std::string describe() const { return "is <= " + stringify(bound); }
 };
 
 template <typename Bound>
-struct gt_matcher {
+struct GtMatcher {
     Bound bound;
     template <typename T>
-    bool match(const T& value) const { return static_cast<bool>(value > bound); }
+    constexpr bool match(const T& value) const { return static_cast<bool>(value > bound); }
     std::string describe() const { return "is > " + stringify(bound); }
 };
 
 template <typename Bound>
-struct ge_matcher {
+struct GeMatcher {
     Bound bound;
     template <typename T>
-    bool match(const T& value) const { return static_cast<bool>(value >= bound); }
+    constexpr bool match(const T& value) const { return static_cast<bool>(value >= bound); }
     std::string describe() const { return "is >= " + stringify(bound); }
 };
 
 template <typename Target, typename Tol>
-struct near_matcher {
+struct NearMatcher {
     Target target;
     Tol tolerance;
 
     template <typename T>
-    bool match(const T& value) const {
+    constexpr bool match(const T& value) const {
         const auto diff = value >= target ? (value - target) : (target - value);
         return static_cast<bool>(diff <= tolerance);
     }
@@ -107,28 +110,28 @@ struct near_matcher {
     }
 };
 
-struct bool_matcher {
+struct BoolMatcher {
     bool expected;
     template <typename T>
-    bool match(const T& value) const { return static_cast<bool>(value) == expected; }
+    constexpr bool match(const T& value) const { return static_cast<bool>(value) == expected; }
     std::string describe() const { return expected ? "is true" : "is false"; }
 };
 
-struct null_matcher {
+struct NullMatcher {
     bool expect_null;
     template <typename T>
-    bool match(const T& value) const {
+    constexpr bool match(const T& value) const {
         return expect_null ? (value == nullptr) : (value != nullptr);
     }
     std::string describe() const { return expect_null ? "is null" : "is not null"; }
 };
 
 template <typename Elem>
-struct contains_matcher {
+struct ContainsMatcher {
     Elem needle;
 
     template <typename T>
-    bool match(const T& container) const {
+    constexpr bool match(const T& container) const {
         using U = std::remove_cvref_t<T>;
         if constexpr (std::is_same_v<U, std::string> || std::is_same_v<U, std::string_view> ||
                       std::is_same_v<U, const char*>) {
@@ -143,39 +146,39 @@ struct contains_matcher {
     }
 };
 
-struct prefix_matcher {
+struct PrefixMatcher {
     std::string prefix;
     template <typename T>
-    bool match(const T& value) const { return std::string_view(value).starts_with(prefix); }
+    constexpr bool match(const T& value) const { return std::string_view(value).starts_with(prefix); }
     std::string describe() const { return "starts with " + stringify(prefix); }
 };
 
-struct suffix_matcher {
+struct SuffixMatcher {
     std::string suffix;
     template <typename T>
-    bool match(const T& value) const { return std::string_view(value).ends_with(suffix); }
+    constexpr bool match(const T& value) const { return std::string_view(value).ends_with(suffix); }
     std::string describe() const { return "ends with " + stringify(suffix); }
 };
 
-struct size_matcher {
+struct SizeMatcher {
     std::size_t expected_size;
     template <typename T>
-    bool match(const T& container) const { return std::ranges::size(container) == expected_size; }
+    constexpr bool match(const T& container) const { return std::ranges::size(container) == expected_size; }
     std::string describe() const { return "has size " + std::to_string(expected_size); }
 };
 
-struct empty_matcher {
+struct EmptyMatcher {
     template <typename T>
-    bool match(const T& container) const { return std::ranges::empty(container); }
+    constexpr bool match(const T& container) const { return std::ranges::empty(container); }
     std::string describe() const { return "is empty"; }
 };
 
 template <typename Inner>
-struct each_matcher {
+struct EachMatcher {
     Inner inner;
 
     template <typename Container>
-    bool match(const Container& c) const {
+    constexpr bool match(const Container& c) const {
         for (const auto& elem : c) {
             if (!inner.match(elem)) {
                 return false;
@@ -189,44 +192,44 @@ struct each_matcher {
     }
 };
 
-struct has_value_any_matcher {
+struct HasValueAnyMatcher {
     template <typename T>
-    bool match(const T& opt_or_exp) const { return static_cast<bool>(opt_or_exp.has_value()); }
+    constexpr bool match(const T& opt_or_exp) const { return static_cast<bool>(opt_or_exp.has_value()); }
     std::string describe() const { return "has a value"; }
 };
 
 template <typename Inner>
-struct has_value_matcher {
+struct HasValueMatcher {
     Inner inner;
     template <typename T>
-    bool match(const T& opt_or_exp) const {
+    constexpr bool match(const T& opt_or_exp) const {
         return opt_or_exp.has_value() && static_cast<bool>(inner.match(*opt_or_exp));
     }
     std::string describe() const { return "has a value that " + inner.describe(); }
 };
 
-struct has_error_any_matcher {
+struct HasErrorAnyMatcher {
     template <typename T>
-    bool match(const T& exp) const { return !exp.has_value(); }
+    constexpr bool match(const T& exp) const { return !exp.has_value(); }
     std::string describe() const { return "has an error"; }
 };
 
 template <typename Inner>
-struct has_error_matcher {
+struct HasErrorMatcher {
     Inner inner;
     template <typename T>
-    bool match(const T& exp) const {
+    constexpr bool match(const T& exp) const {
         return !exp.has_value() && static_cast<bool>(inner.match(exp.error()));
     }
     std::string describe() const { return "has an error that " + inner.describe(); }
 };
 
 template <typename... Ms>
-struct all_of_matcher {
+struct AllOfMatcher {
     std::tuple<Ms...> parts;
 
     template <typename T>
-    bool match(const T& value) const {
+    constexpr bool match(const T& value) const {
         return std::apply([&](const auto&... ms) { return (static_cast<bool>(ms.match(value)) && ...); }, parts);
     }
 
@@ -244,11 +247,11 @@ struct all_of_matcher {
 };
 
 template <typename... Ms>
-struct any_of_matcher {
+struct AnyOfMatcher {
     std::tuple<Ms...> parts;
 
     template <typename T>
-    bool match(const T& value) const {
+    constexpr bool match(const T& value) const {
         return std::apply([&](const auto&... ms) { return (static_cast<bool>(ms.match(value)) || ...); }, parts);
     }
 
@@ -266,77 +269,77 @@ struct any_of_matcher {
 };
 
 template <typename M>
-struct not_matcher {
+struct NotMatcher {
     M inner;
 
     template <typename T>
-    bool match(const T& value) const { return !static_cast<bool>(inner.match(value)); }
+    constexpr bool match(const T& value) const { return !static_cast<bool>(inner.match(value)); }
 
     std::string describe() const { return "not (" + inner.describe() + ")"; }
 };
 
 template <typename T>
-auto eq(T&& val) { return eq_matcher<std::decay_t<T>>{std::forward<T>(val)}; }
+constexpr auto eq(T&& val) { return EqMatcher<std::decay_t<T>>{std::forward<T>(val)}; }
 
 template <typename T>
-auto ne(T&& val) { return ne_matcher<std::decay_t<T>>{std::forward<T>(val)}; }
+constexpr auto ne(T&& val) { return NeMatcher<std::decay_t<T>>{std::forward<T>(val)}; }
 
 template <typename T>
-auto lt(T&& val) { return lt_matcher<std::decay_t<T>>{std::forward<T>(val)}; }
+constexpr auto lt(T&& val) { return LtMatcher<std::decay_t<T>>{std::forward<T>(val)}; }
 
 template <typename T>
-auto le(T&& val) { return le_matcher<std::decay_t<T>>{std::forward<T>(val)}; }
+constexpr auto le(T&& val) { return LeMatcher<std::decay_t<T>>{std::forward<T>(val)}; }
 
 template <typename T>
-auto gt(T&& val) { return gt_matcher<std::decay_t<T>>{std::forward<T>(val)}; }
+constexpr auto gt(T&& val) { return GtMatcher<std::decay_t<T>>{std::forward<T>(val)}; }
 
 template <typename T>
-auto ge(T&& val) { return ge_matcher<std::decay_t<T>>{std::forward<T>(val)}; }
+constexpr auto ge(T&& val) { return GeMatcher<std::decay_t<T>>{std::forward<T>(val)}; }
 
 template <typename T, typename Tol>
-auto near(T&& target, Tol&& tol) {
-    return near_matcher<std::decay_t<T>, std::decay_t<Tol>>{std::forward<T>(target), std::forward<Tol>(tol)};
+constexpr auto near(T&& target, Tol&& tol) {
+    return NearMatcher<std::decay_t<T>, std::decay_t<Tol>>{std::forward<T>(target), std::forward<Tol>(tol)};
 }
 
-inline auto is_true() { return bool_matcher{true}; }
-inline auto is_false() { return bool_matcher{false}; }
-inline auto is_null() { return null_matcher{true}; }
-inline auto not_null() { return null_matcher{false}; }
+constexpr auto is_true() { return BoolMatcher{true}; }
+constexpr auto is_false() { return BoolMatcher{false}; }
+constexpr auto is_null() { return NullMatcher{true}; }
+constexpr auto not_null() { return NullMatcher{false}; }
 
 template <typename T>
-auto contains(T&& val) { return contains_matcher<std::decay_t<T>>{std::forward<T>(val)}; }
+constexpr auto contains(T&& val) { return ContainsMatcher<std::decay_t<T>>{std::forward<T>(val)}; }
 
-inline auto starts_with(std::string_view prefix) { return prefix_matcher{std::string{prefix}}; }
-inline auto ends_with(std::string_view suffix) { return suffix_matcher{std::string{suffix}}; }
-inline auto size_is(std::size_t n) { return size_matcher{n}; }
-inline auto is_empty() { return empty_matcher{}; }
-
-template <typename M>
-auto each(M&& m) { return each_matcher<std::decay_t<M>>{std::forward<M>(m)}; }
-
-inline auto has_value() { return has_value_any_matcher{}; }
+constexpr auto starts_with(std::string_view prefix) { return PrefixMatcher{std::string{prefix}}; }
+constexpr auto ends_with(std::string_view suffix) { return SuffixMatcher{std::string{suffix}}; }
+constexpr auto size_is(std::size_t n) { return SizeMatcher{n}; }
+constexpr auto is_empty() { return EmptyMatcher{}; }
 
 template <typename M>
-auto has_value(M&& m) { return has_value_matcher<std::decay_t<M>>{std::forward<M>(m)}; }
+constexpr auto each(M&& m) { return EachMatcher<std::decay_t<M>>{std::forward<M>(m)}; }
 
-inline auto has_error() { return has_error_any_matcher{}; }
+constexpr auto has_value() { return HasValueAnyMatcher{}; }
 
 template <typename M>
-auto has_error(M&& m) { return has_error_matcher<std::decay_t<M>>{std::forward<M>(m)}; }
+constexpr auto has_value(M&& m) { return HasValueMatcher<std::decay_t<M>>{std::forward<M>(m)}; }
+
+constexpr auto has_error() { return HasErrorAnyMatcher{}; }
+
+template <typename M>
+constexpr auto has_error(M&& m) { return HasErrorMatcher<std::decay_t<M>>{std::forward<M>(m)}; }
 
 template <typename... Ms>
-auto all_of(Ms&&... ms) {
-    return all_of_matcher<std::decay_t<Ms>...>{std::tuple<std::decay_t<Ms>...>{std::forward<Ms>(ms)...}};
+constexpr auto all_of(Ms&&... ms) {
+    return AllOfMatcher<std::decay_t<Ms>...>{std::tuple<std::decay_t<Ms>...>{std::forward<Ms>(ms)...}};
 }
 
 template <typename... Ms>
-auto any_of(Ms&&... ms) {
-    return any_of_matcher<std::decay_t<Ms>...>{std::tuple<std::decay_t<Ms>...>{std::forward<Ms>(ms)...}};
+constexpr auto any_of(Ms&&... ms) {
+    return AnyOfMatcher<std::decay_t<Ms>...>{std::tuple<std::decay_t<Ms>...>{std::forward<Ms>(ms)...}};
 }
 
 template <typename M>
-auto not_(M&& m) {
-    return not_matcher<std::decay_t<M>>{std::forward<M>(m)};
+constexpr auto not_(M&& m) {
+    return NotMatcher<std::decay_t<M>>{std::forward<M>(m)};
 }
 
 } // namespace mtest::matchers

@@ -1,13 +1,12 @@
-// Include AFTER `import mtest;` and enable opt-in short macro aliases.
+// Short macros are enabled by default in <mtest/macros.hpp>.
 import mtest;
 import std;
 
-#define MTEST_SHORT_MACROS
 #include <mtest/macros.hpp>
 
 SUITE_BEGIN("sections_and_short_macros")
 
-TEST_CASE("nested Catch2-style sections isolate local state", "[sections]") {
+TEST("nested Catch2-style sections isolate local state", "[sections]") {
     std::vector<int> items{1, 2};
     REQUIRE(items.size() == 2uz);
 
@@ -32,7 +31,7 @@ TEST_CASE("nested Catch2-style sections isolate local state", "[sections]") {
     }
 }
 
-TEST_CASE("functional section API works without macros") {
+TEST("functional section API works without macros") {
     int x = 10;
     mtest::section("branch A", [&] {
         x += 5;
@@ -50,16 +49,16 @@ namespace {
 
 int g_leaf_visits = 0;
 
-const mtest::suite section_leaf_audit("section_leaf_audit", [](mtest::suite_builder& s) {
-    s.before_all([] {
+const mtest::Suite section_leaf_audit("section_leaf_audit", [] {
+    mtest::before_all([] {
         g_leaf_visits = 0;
     });
 
-    s.after_all([] {
+    mtest::after_all([] {
         mtest::expect_eq(g_leaf_visits, 3);
     });
 
-    s.test("visits all 3 leaf sections", [] {
+    mtest::test("visits all 3 leaf sections", [] {
         int local_val = 1;
         mtest::section("outer", [&] {
             local_val += 10;

@@ -20,40 +20,38 @@ consteval int compile_time_sum(int n) {
 
 } // namespace
 
-MTEST_SUITE_BEGIN("constexpr_checks")
+SUITE_BEGIN("constexpr_checks")
 
-MTEST_CONSTEXPR_TEST("stateless constexpr arithmetic and C++23 vector/string", []() constexpr {
-    MTEST_CONSTEXPR_EXPECT(sample::add(10, 32) == 42);
-    MTEST_CONSTEXPR_EXPECT_EQ(compile_time_sum(5), 15);
-    MTEST_CONSTEXPR_EXPECT_EQ(sample::factorial(4), 24);
+CONSTEXPR_TEST("stateless constexpr arithmetic and C++23 vector/string", "[constexpr]", [] {
+    EXPECT(sample::add(10, 32) == 42);
+    EXPECT_EQ(compile_time_sum(5), 15);
+    EXPECT_EQ(sample::factorial(4), 24);
+    EXPECT_THAT(sample::add(4, 5), mtest::all_of(mtest::gt(0), mtest::lt(10)));
 
     std::vector<int> vec{1, 2, 3, 4};
     vec.push_back(5);
-    MTEST_CONSTEXPR_EXPECT_EQ(vec.size(), 5uz);
+    EXPECT_EQ(vec.size(), 5uz);
 
     std::string text = "mtest";
     text += "-c++23";
-    MTEST_CONSTEXPR_EXPECT(text == "mtest-c++23");
+    EXPECT(text == "mtest-c++23");
 });
 
-MTEST_CASE("constexpr assertions inside normal test case") {
-    MTEST_CONSTEXPR_EXPECT(sample::add(1, 2) == 3);
-    MTEST_CONSTEXPR_EXPECT_EQ((sample::point{1, 2}), (sample::point{1, 2}));
+TEST("constexpr-capable assertions inside normal test case") {
+    EXPECT(sample::add(1, 2) == 3);
+    EXPECT(sample::Point{1, 2} == sample::Point{1, 2});
 }
 
-MTEST_SUITE_END()
+SUITE_END()
 
 namespace {
 
-struct nttp_registrar {
-    nttp_registrar() {
-        mtest::constexpr_test<[]() constexpr {
-            mtest::constexpr_expect_eq(sample::add(7, 8), 15);
-            mtest::constexpr_expect(mtest::type_name<double>() == "double");
-        }>("nttp constexpr_test lambda");
-    }
+const mtest::Tests g_constexpr_module_tests = [] {
+    mtest::constexpr_test("pure module constexpr_test lambda", "[constexpr]", [] {
+        mtest::expect_eq(sample::add(7, 8), 15);
+        mtest::expect(mtest::type_name<double>() == "double");
+        mtest::expect(sample::add(3, 4), mtest::eq(7));
+    });
 };
-
-const nttp_registrar g_nttp_reg{};
 
 } // namespace

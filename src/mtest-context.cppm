@@ -5,15 +5,15 @@ import :types;
 
 namespace mtest::detail {
 
-struct section_node {
+struct SectionNode {
     std::string name;
-    std::vector<std::unique_ptr<section_node>> children;
+    std::vector<std::unique_ptr<SectionNode>> children;
     bool completed{false};
     bool has_uncompleted_children{false};
 };
 
-struct section_frame {
-    section_node* node{nullptr};
+struct SectionFrame {
+    SectionNode* node{nullptr};
     std::size_t next_child_idx{0};
     bool entered_child_this_pass{false};
 };
@@ -22,22 +22,22 @@ struct section_frame {
 
 export namespace mtest::detail {
 
-using section_observer_fn = void (*)(std::string_view test_id, std::string_view section_path) noexcept;
+using SectionObserverFn = void (*)(std::string_view test_id, std::string_view section_path) noexcept;
 
-inline section_observer_fn g_section_observer = nullptr;
+inline SectionObserverFn g_section_observer = nullptr;
 
-class test_context {
+class TestContext {
 public:
-    explicit test_context(test_result* result, std::string test_id)
+    explicit TestContext(TestResult* result, std::string test_id)
         : result_(result), test_id_(std::move(test_id)) {
-        root_ = std::make_unique<section_node>();
+        root_ = std::make_unique<SectionNode>();
     }
 
     void begin_pass() {
         stack_.clear();
         active_names_.clear();
         root_->has_uncompleted_children = false;
-        stack_.push_back(section_frame{
+        stack_.push_back(SectionFrame{
             .node = root_.get(),
             .next_child_idx = 0,
             .entered_child_this_pass = false,
@@ -69,12 +69,12 @@ public:
         auto& parent = stack_.back();
         const std::size_t idx = parent.next_child_idx++;
         if (idx == parent.node->children.size()) {
-            auto node = std::make_unique<section_node>();
+            auto node = std::make_unique<SectionNode>();
             node->name = std::string{name};
             parent.node->children.push_back(std::move(node));
         }
 
-        section_node* child = parent.node->children[idx].get();
+        SectionNode* child = parent.node->children[idx].get();
         if (child->completed) {
             return false;
         }
@@ -85,7 +85,7 @@ public:
 
         parent.entered_child_this_pass = true;
         child->has_uncompleted_children = false;
-        stack_.push_back(section_frame{
+        stack_.push_back(SectionFrame{
             .node = child,
             .next_child_idx = 0,
             .entered_child_this_pass = false,
@@ -121,13 +121,13 @@ public:
         }
     }
 
-    void record_failure(assertion_failure failure) {
+    void record_failure(AssertionFailure failure) {
         if (result_ != nullptr) {
             if (!active_names_.empty() && failure.message.empty()) {
                 failure.message = "in section '" + joined_section_path() + "'";
             }
             ++result_->assertions_failed;
-            result_->status = test_status::failed;
+            result_->status = TestStatus::failed;
             result_->failures.push_back(std::move(failure));
         }
     }
@@ -157,43 +157,43 @@ private:
         }
     }
 
-    test_result* result_;
+    TestResult* result_;
     std::string test_id_;
-    std::unique_ptr<section_node> root_;
-    std::vector<section_frame> stack_;
+    std::unique_ptr<SectionNode> root_;
+    std::vector<SectionFrame> stack_;
     std::vector<std::string> active_names_;
 };
 
-inline thread_local test_context* g_active_context = nullptr;
+inline thread_local TestContext* g_active_context = nullptr;
 
-class active_context_scope {
+class ActiveContextScope {
 public:
-    explicit active_context_scope(test_context* ctx) noexcept : prev_(g_active_context) {
+    explicit ActiveContextScope(TestContext* ctx) noexcept : prev_(g_active_context) {
         g_active_context = ctx;
     }
-    ~active_context_scope() {
+    ~ActiveContextScope() {
         g_active_context = prev_;
     }
-    active_context_scope(const active_context_scope&) = delete;
-    active_context_scope& operator=(const active_context_scope&) = delete;
+    ActiveContextScope(const ActiveContextScope&) = delete;
+    ActiveContextScope& operator=(const ActiveContextScope&) = delete;
 
 private:
-    test_context* prev_;
+    TestContext* prev_;
 };
 
-class section_guard {
+class SectionGuard {
 public:
-    explicit section_guard(std::string_view name)
+    explicit SectionGuard(std::string_view name)
         : entered_(g_active_context != nullptr && g_active_context->try_enter_section(name)) {}
 
-    ~section_guard() {
+    ~SectionGuard() {
         if (entered_ && g_active_context != nullptr) {
             g_active_context->leave_section();
         }
     }
 
-    section_guard(const section_guard&) = delete;
-    section_guard& operator=(const section_guard&) = delete;
+    SectionGuard(const SectionGuard&) = delete;
+    SectionGuard& operator=(const SectionGuard&) = delete;
 
     explicit operator bool() const noexcept {
         return entered_;
@@ -207,22 +207,30 @@ private:
 
 export namespace mtest {
 
-inline bool section(string_view name) {
+inline bool section(StringView name) {
     return detail::g_active_context != nullptr && detail::g_active_context->try_enter_section(name);
 }
 
 template <typename Fn>
     requires std::invocable<Fn&>
-void section(string_view name, Fn&& fn) {
-    detail::section_guard guard{name};
+void section(StringView name, Fn&& fn) {
+    detail::SectionGuard guard{name};
     if (static_cast<bool>(guard)) {
         std::invoke(std::forward<Fn>(fn));
     }
 }
 
-inline void info(string_view message) {
+inline void info(StringView message) {
     if (detail::g_active_context != nullptr) {
         detail::g_active_context->add_log(std::string{message});
+    }
+}
+
+template <typename... Args>
+    requires (sizeof...(Args) > 0)
+inline void info(std::format_string<Args...> fmt, Args&&... args) {
+    if (detail::g_active_context != nullptr) {
+        detail::g_active_context->add_log(std::format(fmt, std::forward<Args>(args)...));
     }
 }
 

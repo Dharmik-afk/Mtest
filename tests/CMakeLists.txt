@@ -1,21 +1,20 @@
-mtest_add_test_executable(mtest_unit_tests
-    MODULE_SOURCES
-        sample_math.cppm
-        test_gmf_module.cppm
-    SOURCES
-        test_module_api.cpp
-        test_macros.cpp
-        test_sections_fixtures.cpp
-        test_constexpr.cpp
-        test_parameterized.cpp
-        test_matchers.cpp
+mtest_add_test(mtest_unit_tests
+    sample_math.cppm
+    test_gmf_module.cppm
+    test_module_api.cpp
+    test_macros.cpp
+    test_sections_fixtures.cpp
+    test_constexpr.cpp
+    test_parameterized.cpp
+    test_matchers.cpp
+    test_compat_deprecated.cpp
+    test_no_short_macros.cpp
 )
 
-mtest_add_test_executable(mtest_failure_modes
+mtest_add_test(mtest_failure_modes
     NO_MAIN
     NO_DISCOVER
-    SOURCES
-        test_failure_modes.cpp
+    test_failure_modes.cpp
 )
 
 add_test(

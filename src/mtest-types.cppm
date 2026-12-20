@@ -4,17 +4,17 @@ import std;
 
 export namespace mtest {
 
-using source_location = std::source_location;
-using string_view = std::string_view;
-using size_t = std::size_t;
+using SourceLocation = std::source_location;
+using StringView = std::string_view;
+using SizeT = std::size_t;
 
-enum class test_status {
+enum class TestStatus {
     passed,
     failed,
     skipped,
 };
 
-enum class failure_kind {
+enum class FailureKind {
     expectation,
     requirement,
     unexpected_exception,
@@ -22,14 +22,14 @@ enum class failure_kind {
     custom,
 };
 
-enum class reporter_kind {
+enum class ReporterKind {
     console,
     json,
     junit,
     tap,
 };
 
-enum class color_mode {
+enum class ColorMode {
     auto_detect,
     always,
     never,
@@ -37,55 +37,55 @@ enum class color_mode {
 
 // Control-flow signals do not derive from std::exception so user expect_throws<std::exception>
 // handlers cannot accidentally intercept REQUIRE or SKIP unwinds.
-struct abort_test_exception {};
+struct AbortTestException {};
 
-struct skip_test_exception {
+struct SkipTestException {
     std::string reason;
 };
 
-struct assertion_failure {
+struct AssertionFailure {
     std::string message;
     std::string expression;
     std::string expanded;
-    source_location location{};
-    failure_kind kind{failure_kind::expectation};
+    SourceLocation location{};
+    FailureKind kind{FailureKind::expectation};
 };
 
-struct test_options {
+struct TestOptions {
     std::vector<std::string> tags;
     bool skip{false};
     std::string skip_reason;
     bool is_constexpr{false};
 };
 
-struct suite_options {
+struct SuiteOptions {
     std::vector<std::string> tags;
     bool skip{false};
     std::string skip_reason;
 };
 
-struct test_metadata {
+struct TestMetadata {
     std::string id;
     std::string name;
     std::string suite;
     std::vector<std::string> tags;
-    source_location location{};
+    SourceLocation location{};
     bool is_skipped{false};
     std::string skip_reason;
     bool is_constexpr{false};
 };
 
-struct test_result {
-    test_metadata metadata;
-    test_status status{test_status::passed};
+struct TestResult {
+    TestMetadata metadata;
+    TestStatus status{TestStatus::passed};
     std::chrono::nanoseconds duration{};
     std::size_t assertions_passed{0};
     std::size_t assertions_failed{0};
-    std::vector<assertion_failure> failures;
+    std::vector<AssertionFailure> failures;
     std::vector<std::string> logs;
 };
 
-struct run_summary {
+struct RunSummary {
     std::size_t total{0};
     std::size_t passed{0};
     std::size_t failed{0};
@@ -95,14 +95,14 @@ struct run_summary {
     std::chrono::nanoseconds duration{};
 };
 
-struct run_options {
+struct RunOptions {
     std::string filter;
     std::string exact;
     std::vector<std::string> include_tags;
     std::vector<std::string> exclude_tags;
-    reporter_kind reporter{reporter_kind::console};
+    ReporterKind reporter{ReporterKind::console};
     std::string output_path;
-    color_mode color{color_mode::auto_detect};
+    ColorMode color{ColorMode::auto_detect};
     bool list_tests{false};
     bool list_tests_json{false};
     bool list_suites{false};
@@ -116,5 +116,23 @@ struct run_options {
     bool show_help{false};
     bool show_version{false};
 };
+
+// Deprecated snake_case type aliases
+using source_location [[deprecated("use mtest::SourceLocation instead")]] = SourceLocation;
+using string_view [[deprecated("use mtest::StringView instead")]] = StringView;
+using size_t [[deprecated("use mtest::SizeT instead")]] = SizeT;
+using test_status [[deprecated("use mtest::TestStatus instead")]] = TestStatus;
+using failure_kind [[deprecated("use mtest::FailureKind instead")]] = FailureKind;
+using reporter_kind [[deprecated("use mtest::ReporterKind instead")]] = ReporterKind;
+using color_mode [[deprecated("use mtest::ColorMode instead")]] = ColorMode;
+using abort_test_exception [[deprecated("use mtest::AbortTestException instead")]] = AbortTestException;
+using skip_test_exception [[deprecated("use mtest::SkipTestException instead")]] = SkipTestException;
+using assertion_failure [[deprecated("use mtest::AssertionFailure instead")]] = AssertionFailure;
+using test_options [[deprecated("use mtest::TestOptions instead")]] = TestOptions;
+using suite_options [[deprecated("use mtest::SuiteOptions instead")]] = SuiteOptions;
+using test_metadata [[deprecated("use mtest::TestMetadata instead")]] = TestMetadata;
+using test_result [[deprecated("use mtest::TestResult instead")]] = TestResult;
+using run_summary [[deprecated("use mtest::RunSummary instead")]] = RunSummary;
+using run_options [[deprecated("use mtest::RunOptions instead")]] = RunOptions;
 
 } // namespace mtest

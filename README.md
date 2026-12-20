@@ -3,8 +3,8 @@
 **mtest** is a POSIX-first C++23 module testing library built natively for **CMake 4.5+** (`import std;` and `FILE_SET CXX_MODULES`).
 
 It uses a **hybrid module + pure macro header** architecture:
-- **`export module mtest;`** exports all runtime types, functional assertions, matchers, section state machines, suites, parameterized/typed/compile-time runners, reporters, and the CLI runner using `import std;` strictly in every module interface.
-- **`<mtest/macros.hpp>`** exposes preprocessor `#define` macros only—containing zero `#include` directives, zero C++ declarations, and zero `std::` identifiers—so consumers can write ergonomic test suites even without `import std;`.
+- **`export module mtest;`** provides zero-boilerplate pure C++23 test registration (`Suite`, `Tests`, `test`, fixtures, `constexpr_test`, `parameterized`, `typed`), `constexpr`-capable assertions (`expect*`, `require*`), matchers, section tracking, reporters, and the CLI runner using `import std;`.
+- **`<mtest/macros.hpp>`** exposes preprocessor `#define` macros only—containing zero `#include` directives, zero C++ declarations, and zero `std::` identifiers—with `CAPITAL_SNAKE_CASE` short macros (`TEST`, `EXPECT`, `REQUIRE`, `SECTION`, `SUITE_BEGIN`, etc.) enabled by default (`MTEST_NO_SHORT_MACROS` to opt out).
 
 ### Output Preview
 
@@ -69,7 +69,7 @@ ctest --test-dir build/example_build --output-on-failure
 
 ### Installed Package (`find_package`)
 
-`find_package(mtest CONFIG REQUIRED)` provides `mtest::mtest`, `mtest::main`, `mtest_add_test_executable(...)`, and `mtest_discover_tests(...)`:
+`find_package(mtest CONFIG REQUIRED)` provides `mtest::mtest`, `mtest::main`, `mtest_add_test(...)`, `mtest_add_test_executable(...)`, and `mtest_discover_tests(...)`:
 
 ```cmake
 cmake_minimum_required(VERSION 4.5)
@@ -78,24 +78,21 @@ project(my_project LANGUAGES CXX)
 include(CTest)
 find_package(mtest CONFIG REQUIRED)
 
-mtest_add_test_executable(my_tests
-    SOURCES my_tests.cpp
-    LIBS my_module_lib
-)
+mtest_add_test(my_tests my_module.cppm my_tests.cpp LIBS my_lib)
 ```
 
 Or configure the executable manually:
 
 ```cmake
 add_executable(my_tests my_tests.cpp)
-target_link_libraries(my_tests PRIVATE mtest::main mtest::mtest my_module_lib)
+target_link_libraries(my_tests PRIVATE mtest::main mtest::mtest my_lib)
 target_compile_features(my_tests PRIVATE cxx_std_23)
 set_target_properties(my_tests PROPERTIES CXX_EXTENSIONS OFF CXX_SCAN_FOR_MODULES ON)
 
 mtest_discover_tests(my_tests)
 ```
 
-> **Note**: When linking manually without `mtest_add_test_executable`, list `mtest::mtest` directly alongside `mtest::main` so CMake 4.5+ synthesizes the imported `mtest` module BMIs for your test target.
+> **Note**: When linking manually without `mtest_add_test`, list `mtest::mtest` directly alongside `mtest::main` so CMake 4.5+ synthesizes the imported `mtest` module BMIs for your test target.
 
 ### `FetchContent`
 
@@ -110,15 +107,16 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(mtest)
 
-mtest_add_test_executable(my_tests SOURCES my_tests.cpp)
+mtest_add_test(my_tests my_tests.cpp)
 ```
 
-> **Shared-library note (`BUILD_SHARED_LIBS=ON`)**: `mtest` and `mtest_main` are static libraries using a Meyers singleton registry (`mtest::detail::registry::instance()`). Register tests in executables or static/object libraries linked into the test executable; do not link static `mtest` separately into both a `.so` and the executable.
+> **Shared-library note (`BUILD_SHARED_LIBS=ON`)**: `mtest` and `mtest_main` are static libraries using a Meyers singleton registry (`mtest::detail::Registry::instance()`). Register tests in executables or static/object libraries linked into the test executable; do not link static `mtest` separately into both a `.so` and the executable.
 
 ### CMake Helper Reference
 
-- **`mtest_add_test_executable(target [NO_MAIN] [NO_DISCOVER] [SOURCES ...] [MODULE_SOURCES ...] [LIBS ...] [WORKING_DIRECTORY dir] [TEST_PREFIX p] [TEST_SUFFIX s] [DISCOVERY_MODE POST_BUILD|PRE_TEST] [EXTRA_ARGS ...] [PROPERTIES k v ...])`**
-  Creates a C++23 module-scanning executable, attaches any `MODULE_SOURCES` as `FILE_SET CXX_MODULES`, links `mtest::main` + `mtest::mtest` (or only `mtest::mtest` with `NO_MAIN`), and calls `mtest_discover_tests` unless `NO_DISCOVER` is specified.
+- **`mtest_add_test(target [sources...] [NO_MAIN] [NO_DISCOVER] [SOURCES ...] [MODULE_SOURCES ...] [LIBS ...] [WORKING_DIRECTORY dir] [TEST_PREFIX p] [TEST_SUFFIX s] [DISCOVERY_MODE POST_BUILD|PRE_TEST] [EXTRA_ARGS ...] [PROPERTIES k v ...])`**
+  Creates a C++23 module-scanning executable. Positional files ending in `.cppm`, `.ixx`, `.mpp`, or `.mxx` are automatically placed into `FILE_SET CXX_MODULES`; all other sources are added as `PRIVATE` sources (explicit `SOURCES` and `MODULE_SOURCES` keywords are also supported). Links `mtest::main` + `mtest::mtest` (or only `mtest::mtest` with `NO_MAIN`) and calls `mtest_discover_tests` unless `NO_DISCOVER` is specified.
+  `mtest_add_test_executable(...)` is retained as a compatible alias.
 - **`mtest_discover_tests(target [TEST_PREFIX p] [TEST_SUFFIX s] [WORKING_DIRECTORY dir] [DISCOVERY_TIMEOUT sec] [DISCOVERY_MODE POST_BUILD|PRE_TEST] [EXTRA_ARGS ...] [PROPERTIES k v ...])`**
   Queries `<target> --list-tests-json` and emits per-config CTest registrations into `<target>_tests_$<CONFIG>.cmake`, wrapped by a guarded `<target>_include_$<CONFIG>.cmake` file in `TEST_INCLUDE_FILES`. Sets `SKIP_RETURN_CODE 77` and maps test suites/tags to CTest `LABELS`.
 
@@ -126,51 +124,109 @@ mtest_add_test_executable(my_tests SOURCES my_tests.cpp)
 
 ## Usage Guide
 
-### 1. Hybrid Macro + Module Usage (`.cpp`)
+### 1. Pure Macro-Free Module API (Recommended)
 
-`<mtest/macros.hpp>` works before or after `import mtest;` and does **not** require `import std;` in the test file:
+`mtest::Suite` and `mtest::Tests` establish an implicit active-suite registration scope, so tests, fixtures, hooks, parameterized tests, and compile-time tests require zero wrapper structs or builder prefixes (`CamelCase` types, `small_snake_case` functions):
+
+```cpp
+import mtest;
+import std;
+
+using namespace mtest;
+
+struct DbFixture {
+    int port = 5432;
+};
+
+const Suite math("math", "[smoke]", [] {
+    before_each([] { /* per-test setup */ });
+    after_each([] { /* per-test teardown */ });
+
+    test("addition", [] {
+        expect_eq(1 + 2, 3);
+        require_ne(1 + 2, 4);
+        expect(1 + 2, all_of(gt(0), lt(10)));
+        expect_throws<std::runtime_error>([] { throw std::runtime_error("err"); });
+        expect_throws([] { throw 42; }); // any exception
+    });
+
+    test("deduced fixture", [](DbFixture& db) {
+        expect_eq(db.port, 5432);
+    });
+
+    test<DbFixture>("explicit fixture", "[fixture]", [](auto& db) {
+        expect_gt(db.port, 0);
+    });
+
+    Suite("nested", [] {
+        test("inherits parent hooks, tags, and name", [] {
+            expect(true);
+        });
+    });
+});
+
+// Unnamed file-level test group (supports before_each/after_each too)
+const Tests standalone = [] {
+    test("quick check", "[fast]", [] {
+        expect_eq(2 * 3, 6);
+    });
+};
+
+// Single standalone namespace-scope test
+const auto one_off = test("single test", [] {
+    expect(true);
+});
+```
+
+> **Lifetime note for `Suite` / `Tests` setup lambdas**: Test and hook lambdas run later during test execution after static initialization completes. Keep shared mutable state at namespace/static storage duration or use per-test fixtures (`test("...", [](MyFixture& f) { ... })`) instead of capturing stack-local variables from the setup lambda by reference.
+
+### 2. Hybrid Macro + Module Usage (`.cpp`)
+
+`<mtest/macros.hpp>` works before or after `import mtest;` and does **not** require `import std;` in the test file. `CAPITAL_SNAKE_CASE` short macros are enabled by default:
 
 ```cpp
 import mtest;
 #include <mtest/macros.hpp>
 
-struct math_fixture {
+struct MathFixture {
     int base = 10;
 };
 
-MTEST_SUITE_BEGIN("arithmetic")
+SUITE_BEGIN("arithmetic", "[math]")
 
-MTEST_CASE("expression decomposition", "[smoke][math]") {
+TEST("expression decomposition", "[smoke]") {
     int a = 3;
     int b = 4;
-    MTEST_EXPECT(a + 1 == b);
-    MTEST_EXPECT(a < b);
-    MTEST_EXPECT_FALSE(a == b);
-    MTEST_REQUIRE_EQ(a * b, 12);
+    EXPECT(a + 1 == b);
+    EXPECT(a < b);
+    EXPECT_FALSE(a == b);
+    REQUIRE_EQ(a * b, 12);
+    EXPECT_THROWS(throw 1);                      // any exception
+    EXPECT_THROWS(throw 1, int);                 // specific exception type
 }
 
-MTEST_FIXTURE(math_fixture, "fixture inheritance") {
-    MTEST_INFO("mutating fixture base");
+FIXTURE(MathFixture, "fixture inheritance") {
+    INFO("mutating fixture base");
     base += 5;
-    MTEST_EXPECT_EQ(base, 15);
+    EXPECT_EQ(base, 15);
 }
 
-MTEST_SUITE_END()
+SUITE_END()
 ```
 
-Optional short macro aliases (`SUITE_BEGIN`, `SUITE_END`, `TEST_CASE`, `TEST_FIXTURE`, `SECTION`, `EXPECT`, `REQUIRE`, `EXPECT_EQ`, etc.) are available by defining `MTEST_SHORT_MACROS` before including `<mtest/macros.hpp>`:
+If short macros (`TEST`, `EXPECT`, `REQUIRE`, `SECTION`, `INFO`, etc.) conflict with another library in a translation unit, opt out and use `MTEST_*` prefixes instead:
 
 ```cpp
-import mtest;
-#define MTEST_SHORT_MACROS
+#define MTEST_NO_SHORT_MACROS
 #include <mtest/macros.hpp>
+import mtest;
 ```
 
-> **Bitwise operators in `MTEST_EXPECT` / `MTEST_REQUIRE`**: Because C++ `<=` binds tighter than `&`, `|`, and `^`, unparenthesized bitwise expressions are rejected at compile time with `static_assert`. Parenthesize them explicitly: `MTEST_EXPECT((flags & mask) != 0);`.
+> **Bitwise operators in `EXPECT` / `REQUIRE`**: Because C++ `<=` binds tighter than `&`, `|`, and `^`, unparenthesized bitwise expressions are rejected at compile time with `static_assert`. Parenthesize them explicitly: `EXPECT((flags & mask) != 0);`.
 
-### 2. Tests Inside C++23 Module Units (`.cppm`)
+### 3. Tests Inside C++23 Module Units (`.cppm`)
 
-When placing tests inside a named module unit, include `<mtest/macros.hpp>` inside the **Global Module Fragment** (`module;`) before `export module`:
+When placing macro tests inside a named module unit, include `<mtest/macros.hpp>` inside the **Global Module Fragment** (`module;`) before `export module`:
 
 ```cpp
 module;
@@ -179,96 +235,99 @@ module;
 export module my_module_tests;
 import mtest;
 
-MTEST_CASE("inside named module") {
-    MTEST_EXPECT(6 * 7 == 42);
+TEST("inside named module") {
+    EXPECT(6 * 7 == 42);
 }
 ```
 
-### 3. Pure Macro-Free Module API
+### 4. Nested Sections & Formatted Logging
 
-```cpp
-import mtest;
-import std;
-
-const mtest::suite math_suite("math", [](mtest::suite_builder& s) {
-    s.before_each([] { /* per-test setup */ });
-    s.after_each([] { /* per-test teardown */ });
-
-    s.test("addition", [] {
-        mtest::expect_eq(1 + 2, 3);
-        mtest::require_ne(1 + 2, 4);
-        mtest::expect_throws<std::runtime_error>([] { throw std::runtime_error("err"); });
-    }, {.tags = {"smoke"}});
-});
-```
-
-### 4. Nested Sections
-
-Both `MTEST_SECTION("...")` and functional `mtest::section("...", [&] { ... })` isolate local state per leaf path (Catch2-style re-execution):
+Both `SECTION("...")` and functional `mtest::section("...", [&] { ... })` isolate local state per leaf path (Catch2-style re-execution). `info(...)` / `INFO(...)` also support C++23 `std::format` arguments:
 
 ```cpp
 import mtest;
 import std;
 #include <mtest/macros.hpp>
 
-MTEST_CASE("vector sections") {
+TEST("vector sections") {
     std::vector<int> v{1, 2};
-    MTEST_SECTION("push_back") {
+    INFO("initial size={}", v.size());
+
+    SECTION("push_back") {
         v.push_back(3);
-        MTEST_EXPECT_EQ(v.size(), 3uz);
+        EXPECT_EQ(v.size(), 3uz);
     }
-    MTEST_SECTION("clear") {
+    SECTION("clear") {
         v.clear();
-        MTEST_EXPECT(v.empty());
+        EXPECT(v.empty());
     }
 }
 ```
 
 ### 5. Compile-Time (`constexpr`) Tests
 
-`MTEST_CONSTEXPR_TEST` and `mtest::constexpr_test` evaluate stateless/NTTP callables at compile time (`consteval`) **and** execute them at runtime for CTest reporting. Failing `MTEST_CONSTEXPR_EXPECT` / `MTEST_CONSTEXPR_EXPECT_EQ` fails compilation via `mtest::detail::constexpr_assertion_failed()`:
+All core assertions (`expect`, `require`, `expect_eq`/`ne`/`lt`/`le`/`gt`/`ge`/`near`, `EXPECT`, `EXPECT_EQ`, etc., and built-in matchers) are `constexpr` using `if consteval`. Failing any assertion inside `constexpr_test` or `CONSTEXPR_TEST` fails compilation via `mtest::detail::constexpr_assertion_failed()`:
 
 ```cpp
 import mtest;
 import std;
 #include <mtest/macros.hpp>
 
-MTEST_CONSTEXPR_TEST("compile-time vector", []() constexpr {
+CONSTEXPR_TEST("compile-time vector", "[constexpr]", [] {
     std::vector<int> v{1, 2, 3};
-    MTEST_CONSTEXPR_EXPECT_EQ(v.size(), 3uz);
+    EXPECT_EQ(v.size(), 3uz);
+    EXPECT(v.front() == 1);
 });
 
-// Pure module NTTP overload inside a suite setup:
-const mtest::suite constexpr_suite("compile_time", [](mtest::suite_builder& s) {
-    s.constexpr_test<[]() constexpr {
-        mtest::constexpr_expect(mtest::type_name<int>() == "int");
-    }>("nttp check");
-});
+const mtest::Tests cx_suite = [] {
+    mtest::constexpr_test("pure module constexpr check", [] {
+        mtest::expect_eq(6 * 7, 42);
+        mtest::expect(mtest::type_name<int>() == "int");
+        mtest::expect(42, mtest::gt(40));
+    });
+};
 ```
 
 ### 6. Parameterized & Type-Driven Tests
 
+`mtest::parameterized` accepts `std::initializer_list` literals (`{1, 2, 3}`), ranges, and `std::tuple` packs (with `std::apply`-style unpacking). Both `mtest::typed<NumericTypes>` and `TYPED("...", T, NumericTypes)` unpack `TypeList` aliases automatically:
+
 ```cpp
 import mtest;
 import std;
 #include <mtest/macros.hpp>
 
-using numeric_types = mtest::type_list<int, long, float, double>;
+using NumericTypes = mtest::TypeList<int, long, float, double>;
 
-MTEST_PARAMETERIZED("positive integers", int n, 1, 2, 3, 5) {
-    MTEST_EXPECT(n > 0);
+PARAMETERIZED("positive integers", int n, 1, 2, 3, 5) {
+    EXPECT(n > 0);
 }
 
-MTEST_TYPED("zero initialized", T, int, unsigned, double) {
-    MTEST_EXPECT_EQ(T{}, T{0});
+TYPED("zero initialized", T, int, unsigned, double) {
+    EXPECT_EQ(T{}, T{0});
 }
 
-MTEST_TYPED_LIST("arithmetic", T, numeric_types) {
-    MTEST_EXPECT(std::is_arithmetic_v<T>);
+TYPED("arithmetic", T, NumericTypes) {
+    EXPECT(std::is_arithmetic_v<T>);
 }
+
+const mtest::Tests param_suite = [] {
+    mtest::parameterized("initializer list", "[smoke]", {1, 2, 3}, [](int n) {
+        mtest::expect_gt(n, 0);
+    });
+
+    mtest::parameterized(
+        "tuple cases",
+        {std::tuple{1, 2, 3}, std::tuple{4, 5, 9}},
+        [](int a, int b, int sum) {
+            mtest::expect_eq(a + b, sum);
+        });
+
+    mtest::typed<NumericTypes>("pure module typed", []<typename T>() {
+        mtest::expect(std::is_arithmetic_v<T>);
+    });
+};
 ```
-
-In the pure module API, `mtest::parameterized(name, container_or_tuples, fn)` also supports `std::apply`-style tuple unpacking (`[](int a, int b, int sum) { ... }`).
 
 ### 7. Matchers & Formatting
 
@@ -278,7 +337,18 @@ Built-in matchers (`mtest::`):
 - **Optional & Expected**: `has_value()`, `has_value(matcher)`, `has_error()`, `has_error(matcher)`
 - **Combinators**: `all_of(...)`, `any_of(...)`, `not_(...)`
 
-Custom types with a `std::formatter<T>` specialization are automatically formatted by `mtest::stringify(val)`. Custom matchers satisfy the `mtest::matcher<M, T>` concept (`match(const T&)` + `describe()`, with optional `describe_mismatch(const T&)`).
+Custom types with a `std::formatter<T>` specialization are automatically formatted by `mtest::stringify(val)`. Custom matchers satisfy the `mtest::Matcher<M, T>` concept (`match(const T&)` + `describe()`, with optional `describe_mismatch(const T&)`).
+
+### 8. Deprecated Migration Aliases
+
+The following legacy APIs remain available with `[[deprecated]]` diagnostics (or macro compatibility aliases) to ease upgrades:
+- `suite` / `tests` / `suite_builder` / `type_list` / `test_options` / `suite_options` / `reporter` -> `Suite` / `Tests` / `SuiteBuilder` / `TypeList` / `TestOptions` / `SuiteOptions` / `Reporter`
+- `Suite(name, [](SuiteBuilder& s) { ... })` -> `Suite(name, [] { ... })` with free `mtest::test` / `mtest::before_each`
+- Trailing `TestOptions` / `SuiteOptions` after the callable -> pass `"[tags]"` or `TestOptions{...}` *before* the callable
+- `expect_that` / `require_that` -> `expect(val, matcher)` / `require(val, matcher)`
+- `expect_any_throw` / `require_any_throw` -> `expect_throws(fn)` / `require_throws(fn)`
+- `constexpr_expect` / `constexpr_expect_eq` and `constexpr_test<Fn>(name)` -> `expect` / `expect_eq` and `constexpr_test(name, lambda)`
+- `MTEST_TYPED_LIST` / `TYPED_TEST_LIST` -> `TYPED` / `MTEST_TYPED`
 
 ---
 
@@ -313,12 +383,6 @@ During test execution, `mtest` installs `sigaction` handlers (`SA_ONSTACK | SA_R
 - [cmake/](cmake/): `MtestDiscovery.cmake`, `MtestDiscoverScript.cmake`, `MtestHelpers.cmake`, `mtestConfig.cmake.in`
 - [include/mtest/macros.hpp](include/mtest/macros.hpp): Pure macro header
 - [src/](src/): Module interface `mtest`, partitions (`:types`, `:format`, `:context`, `:matchers`, `:expr`, `:assertions`, `:registry`, `:reporters`, `:runner`), private POSIX layer (`:platform` + `mtest-platform_posix.cpp`), implementation units, and `mtest_main.cpp`
-- [tests/](tests/): Self-tests, negative-compile test (`run_compile_fail.cmake`), and diagnostics/reporter verification (`run_failure_modes.cmake`)
+- [tests/](tests/): Self-tests, negative-compile test (`run_compile_fail.cmake`), diagnostics/reporter verification (`run_failure_modes.cmake`), and compatibility/opt-out tests
 - [examples/](examples/): Standalone out-of-tree `find_package(mtest)` consumer example
 - [LICENSE](LICENSE): MIT License
-
----
-
-## License
-
-Licensed under the [MIT License](LICENSE).

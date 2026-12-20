@@ -4,11 +4,11 @@ import std;
 
 export namespace sample {
 
-struct divide_by_zero_error {};
+struct DivideByZeroError {};
 
 constexpr int safe_div(int a, int b) {
     if (b == 0) {
-        throw divide_by_zero_error{};
+        throw DivideByZeroError{};
     }
     return a / b;
 }
@@ -28,10 +28,10 @@ constexpr int factorial(int n) {
     return result;
 }
 
-struct point {
+struct Point {
     int x{};
     int y{};
-    constexpr bool operator==(const point&) const = default;
+    constexpr bool operator==(const Point&) const = default;
 };
 
 } // namespace sample

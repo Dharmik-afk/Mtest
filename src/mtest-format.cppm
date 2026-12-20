@@ -6,25 +6,25 @@ import :types;
 namespace mtest::detail {
 
 template <typename T>
-struct is_optional : std::false_type {};
+struct IsOptional : std::false_type {};
 
 template <typename T>
-struct is_optional<std::optional<T>> : std::true_type {};
+struct IsOptional<std::optional<T>> : std::true_type {};
 
 template <typename T>
-struct is_expected : std::false_type {};
+struct IsExpected : std::false_type {};
 
 template <typename T, typename E>
-struct is_expected<std::expected<T, E>> : std::true_type {};
+struct IsExpected<std::expected<T, E>> : std::true_type {};
 
 template <typename T>
-struct is_variant : std::false_type {};
+struct IsVariant : std::false_type {};
 
 template <typename... Ts>
-struct is_variant<std::variant<Ts...>> : std::true_type {};
+struct IsVariant<std::variant<Ts...>> : std::true_type {};
 
 template <typename T>
-concept tuple_like = requires {
+concept TupleLike = requires {
     std::tuple_size<std::remove_cvref_t<T>>::value;
 };
 
@@ -116,12 +116,12 @@ std::string stringify(const T& value) {
         return detail::quote_string(value);
     } else if constexpr (std::is_array_v<U> && std::is_same_v<std::remove_extent_t<U>, char>) {
         return detail::quote_string(std::string_view(value));
-    } else if constexpr (detail::is_optional<U>::value) {
+    } else if constexpr (detail::IsOptional<U>::value) {
         if (!value.has_value()) {
             return "nullopt";
         }
         return "optional(" + stringify(*value) + ")";
-    } else if constexpr (detail::is_expected<U>::value) {
+    } else if constexpr (detail::IsExpected<U>::value) {
         if (value.has_value()) {
             if constexpr (std::is_void_v<typename U::value_type>) {
                 return "expected(void)";
@@ -130,7 +130,7 @@ std::string stringify(const T& value) {
             }
         }
         return "unexpected(" + stringify(value.error()) + ")";
-    } else if constexpr (detail::is_variant<U>::value) {
+    } else if constexpr (detail::IsVariant<U>::value) {
         return std::visit([](const auto& inner) { return "variant(" + stringify(inner) + ")"; }, value);
     } else if constexpr (std::ranges::input_range<const T&>) {
         std::string out = "[";
@@ -149,7 +149,7 @@ std::string stringify(const T& value) {
         }
         out.push_back(']');
         return out;
-    } else if constexpr (detail::tuple_like<U>) {
+    } else if constexpr (detail::TupleLike<U>) {
         std::string out = "(";
         std::apply(
             [&out](const auto&... elems) {

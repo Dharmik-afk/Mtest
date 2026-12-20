@@ -7,11 +7,11 @@ namespace mtest::detail {
 
 namespace {
 
-bool resolve_color(color_mode mode, bool output_to_file) noexcept {
-    if (mode == color_mode::always) {
+bool resolve_color(ColorMode mode, bool output_to_file) noexcept {
+    if (mode == ColorMode::always) {
         return true;
     }
-    if (mode == color_mode::never || output_to_file) {
+    if (mode == ColorMode::never || output_to_file) {
         return false;
     }
     if (platform::has_non_empty_env("NO_COLOR") || platform::term_is_dumb()) {
@@ -20,22 +20,22 @@ bool resolve_color(color_mode mode, bool output_to_file) noexcept {
     return platform::stdout_is_tty();
 }
 
-std::string_view status_to_string(test_status status) noexcept {
+std::string_view status_to_string(TestStatus status) noexcept {
     switch (status) {
-    case test_status::passed: return "passed";
-    case test_status::failed: return "failed";
-    case test_status::skipped: return "skipped";
+    case TestStatus::passed: return "passed";
+    case TestStatus::failed: return "failed";
+    case TestStatus::skipped: return "skipped";
     }
     return "unknown";
 }
 
-std::string_view failure_kind_to_string(failure_kind kind) noexcept {
+std::string_view failure_kind_to_string(FailureKind kind) noexcept {
     switch (kind) {
-    case failure_kind::expectation: return "expectation";
-    case failure_kind::requirement: return "requirement";
-    case failure_kind::unexpected_exception: return "unexpected_exception";
-    case failure_kind::missing_exception: return "missing_exception";
-    case failure_kind::custom: return "custom";
+    case FailureKind::expectation: return "expectation";
+    case FailureKind::requirement: return "requirement";
+    case FailureKind::unexpected_exception: return "unexpected_exception";
+    case FailureKind::missing_exception: return "missing_exception";
+    case FailureKind::custom: return "custom";
     }
     return "unknown";
 }
@@ -60,26 +60,26 @@ std::string format_seconds(std::chrono::nanoseconds ns) {
     return std::format("{:.6f}", secs);
 }
 
-class console_reporter final : public reporter {
+class ConsoleReporter final : public Reporter {
 public:
-    console_reporter(std::ostream& out, bool use_color, bool verbose, bool quiet)
+    ConsoleReporter(std::ostream& out, bool use_color, bool verbose, bool quiet)
         : out_(out), color_(use_color), verbose_(verbose), quiet_(quiet) {}
 
-    void on_run_start(const run_options&, std::size_t total_tests) override {
+    void on_run_start(const RunOptions&, std::size_t total_tests) override {
         if (!quiet_) {
             out_ << style("[==========]", "\033[1;36m", color_)
                  << " Running " << total_tests << " test" << (total_tests == 1 ? "" : "s") << ".\n";
         }
     }
 
-    void on_test_start(const test_metadata& meta) override {
+    void on_test_start(const TestMetadata& meta) override {
         if (verbose_ && !quiet_) {
             out_ << style("[ RUN      ]", "\033[36m", color_) << " " << meta.id << "\n";
         }
     }
 
-    void on_test_end(const test_result& result) override {
-        if (result.status == test_status::passed) {
+    void on_test_end(const TestResult& result) override {
+        if (result.status == TestStatus::passed) {
             if (!quiet_) {
                 out_ << style("[       OK ]", "\033[32m", color_) << " " << result.metadata.id
                      << " (" << format_duration(result.duration) << ")\n";
@@ -87,7 +87,7 @@ public:
             return;
         }
 
-        if (result.status == test_status::skipped) {
+        if (result.status == TestStatus::skipped) {
             if (!quiet_) {
                 out_ << style("[  SKIPPED ]", "\033[33m", color_) << " " << result.metadata.id;
                 if (!result.metadata.skip_reason.empty()) {
@@ -119,7 +119,7 @@ public:
         }
     }
 
-    void on_run_end(const run_summary& summary) override {
+    void on_run_end(const RunSummary& summary) override {
         if (!quiet_ || summary.failed > 0) {
             const std::string_view banner_color = summary.failed == 0 ? "\033[1;32m" : "\033[1;31m";
             out_ << style("[==========]", banner_color, color_)
@@ -149,21 +149,21 @@ private:
     bool quiet_;
 };
 
-class json_reporter final : public reporter {
+class JsonReporter final : public Reporter {
 public:
-    explicit json_reporter(std::ostream& out) : out_(out) {}
+    explicit JsonReporter(std::ostream& out) : out_(out) {}
 
-    void on_run_start(const run_options&, std::size_t) override {
+    void on_run_start(const RunOptions&, std::size_t) override {
         results_.clear();
     }
 
-    void on_test_start(const test_metadata&) override {}
+    void on_test_start(const TestMetadata&) override {}
 
-    void on_test_end(const test_result& result) override {
+    void on_test_end(const TestResult& result) override {
         results_.push_back(result);
     }
 
-    void on_run_end(const run_summary& summary) override {
+    void on_run_end(const RunSummary& summary) override {
         out_ << "{\n";
         out_ << "  \"version\": \"0.1.0\",\n";
         out_ << "  \"summary\": {\n";
@@ -230,26 +230,26 @@ public:
 
 private:
     std::ostream& out_;
-    std::vector<test_result> results_;
+    std::vector<TestResult> results_;
 };
 
-class junit_reporter final : public reporter {
+class JunitReporter final : public Reporter {
 public:
-    explicit junit_reporter(std::ostream& out) : out_(out) {}
+    explicit JunitReporter(std::ostream& out) : out_(out) {}
 
-    void on_run_start(const run_options&, std::size_t) override {
+    void on_run_start(const RunOptions&, std::size_t) override {
         results_.clear();
         timestamp_ = format_iso8601_utc(std::chrono::system_clock::now());
     }
 
-    void on_test_start(const test_metadata&) override {}
+    void on_test_start(const TestMetadata&) override {}
 
-    void on_test_end(const test_result& result) override {
+    void on_test_end(const TestResult& result) override {
         results_.push_back(result);
     }
 
-    void on_run_end(const run_summary& summary) override {
-        std::map<std::string, std::vector<const test_result*>> grouped;
+    void on_run_end(const RunSummary& summary) override {
+        std::map<std::string, std::vector<const TestResult*>> grouped;
         for (const auto& r : results_) {
             const std::string key = r.metadata.suite.empty() ? std::string{"default"} : r.metadata.suite;
             grouped[key].push_back(&r);
@@ -267,9 +267,9 @@ public:
             std::size_t s_skip = 0;
             std::chrono::nanoseconds s_dur{};
             for (const auto* r : items) {
-                if (r->status == test_status::failed) {
+                if (r->status == TestStatus::failed) {
                     ++s_fail;
-                } else if (r->status == test_status::skipped) {
+                } else if (r->status == TestStatus::skipped) {
                     ++s_skip;
                 }
                 s_dur += r->duration;
@@ -286,13 +286,13 @@ public:
                      << "\" classname=\"" << escape_xml(suite_name)
                      << "\" time=\"" << format_seconds(r->duration) << "\"";
 
-                if (r->status == test_status::passed) {
+                if (r->status == TestStatus::passed) {
                     out_ << "/>\n";
                     continue;
                 }
 
                 out_ << ">\n";
-                if (r->status == test_status::skipped) {
+                if (r->status == TestStatus::skipped) {
                     out_ << "      <skipped message=\"" << escape_xml(r->metadata.skip_reason) << "\"/>\n";
                 } else {
                     for (const auto& f : r->failures) {
@@ -326,28 +326,28 @@ public:
 private:
     std::ostream& out_;
     std::string timestamp_;
-    std::vector<test_result> results_;
+    std::vector<TestResult> results_;
 };
 
-class tap_reporter final : public reporter {
+class TapReporter final : public Reporter {
 public:
-    explicit tap_reporter(std::ostream& out) : out_(out) {}
+    explicit TapReporter(std::ostream& out) : out_(out) {}
 
-    void on_run_start(const run_options&, std::size_t total_tests) override {
+    void on_run_start(const RunOptions&, std::size_t total_tests) override {
         index_ = 0;
         out_ << "TAP version 14\n";
         out_ << "1.." << total_tests << "\n";
     }
 
-    void on_test_start(const test_metadata&) override {}
+    void on_test_start(const TestMetadata&) override {}
 
-    void on_test_end(const test_result& result) override {
+    void on_test_end(const TestResult& result) override {
         ++index_;
-        if (result.status == test_status::passed) {
+        if (result.status == TestStatus::passed) {
             out_ << "ok " << index_ << " - " << result.metadata.id << "\n";
             return;
         }
-        if (result.status == test_status::skipped) {
+        if (result.status == TestStatus::skipped) {
             out_ << "ok " << index_ << " - " << result.metadata.id << " # SKIP";
             if (!result.metadata.skip_reason.empty()) {
                 out_ << " " << result.metadata.skip_reason;
@@ -373,7 +373,7 @@ public:
         out_ << "  ...\n";
     }
 
-    void on_run_end(const run_summary&) override {}
+    void on_run_end(const RunSummary&) override {}
 
 private:
     std::ostream& out_;
@@ -382,23 +382,23 @@ private:
 
 } // namespace
 
-std::unique_ptr<reporter> make_reporter(const run_options& opts, std::ostream& out, bool output_to_file) {
+std::unique_ptr<Reporter> make_reporter(const RunOptions& opts, std::ostream& out, bool output_to_file) {
     switch (opts.reporter) {
-    case reporter_kind::console: {
+    case ReporterKind::console: {
         const bool use_color = resolve_color(opts.color, output_to_file);
-        return std::make_unique<console_reporter>(out, use_color, opts.verbose, opts.quiet);
+        return std::make_unique<ConsoleReporter>(out, use_color, opts.verbose, opts.quiet);
     }
-    case reporter_kind::json:
-        return std::make_unique<json_reporter>(out);
-    case reporter_kind::junit:
-        return std::make_unique<junit_reporter>(out);
-    case reporter_kind::tap:
-        return std::make_unique<tap_reporter>(out);
+    case ReporterKind::json:
+        return std::make_unique<JsonReporter>(out);
+    case ReporterKind::junit:
+        return std::make_unique<JunitReporter>(out);
+    case ReporterKind::tap:
+        return std::make_unique<TapReporter>(out);
     }
-    return std::make_unique<console_reporter>(out, false, opts.verbose, opts.quiet);
+    return std::make_unique<ConsoleReporter>(out, false, opts.verbose, opts.quiet);
 }
 
-void emit_test_list_json(std::ostream& out, std::span<const test_metadata> tests) {
+void emit_test_list_json(std::ostream& out, std::span<const TestMetadata> tests) {
     out << "[\n";
     for (std::size_t i = 0; i < tests.size(); ++i) {
         const auto& t = tests[i];
@@ -422,7 +422,7 @@ void emit_test_list_json(std::ostream& out, std::span<const test_metadata> tests
     out << "]\n";
 }
 
-void emit_test_list_text(std::ostream& out, std::span<const test_metadata> tests) {
+void emit_test_list_text(std::ostream& out, std::span<const TestMetadata> tests) {
     for (const auto& t : tests) {
         out << t.id;
         if (t.is_skipped) {
@@ -432,7 +432,7 @@ void emit_test_list_text(std::ostream& out, std::span<const test_metadata> tests
     }
 }
 
-void emit_suite_list_text(std::ostream& out, std::span<const test_metadata> tests) {
+void emit_suite_list_text(std::ostream& out, std::span<const TestMetadata> tests) {
     std::set<std::string_view> suites;
     for (const auto& t : tests) {
         if (!t.suite.empty()) {
