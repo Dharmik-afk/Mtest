@@ -1,0 +1,14 @@
+# Build artifacts
+build/
+cmake-build-*/
+out/
+install_prefix/
+
+# IDE / tooling caches
+.cache/
+.vscode/
+.idea/
+compile_commands.json
+*.swp
+*~
+.DS_Store
