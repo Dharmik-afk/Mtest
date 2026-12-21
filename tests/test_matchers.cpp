@@ -18,6 +18,8 @@ struct CustomVec2 {
     int y{};
 };
 
+static_assert(mtest::Matcher<EvenIntMatcher, int>);
+
 } // namespace
 
 template <>

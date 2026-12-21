@@ -14,8 +14,6 @@ public:
     virtual void on_run_end(const RunSummary& summary) = 0;
 };
 
-using reporter [[deprecated("use mtest::Reporter instead")]] = Reporter;
-
 } // namespace mtest
 
 export namespace mtest::detail {

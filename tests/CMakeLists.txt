@@ -7,7 +7,6 @@ mtest_add_test(mtest_unit_tests
     test_constexpr.cpp
     test_parameterized.cpp
     test_matchers.cpp
-    test_compat_deprecated.cpp
     test_no_short_macros.cpp
 )
 

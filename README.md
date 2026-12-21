@@ -339,17 +339,6 @@ Built-in matchers (`mtest::`):
 
 Custom types with a `std::formatter<T>` specialization are automatically formatted by `mtest::stringify(val)`. Custom matchers satisfy the `mtest::Matcher<M, T>` concept (`match(const T&)` + `describe()`, with optional `describe_mismatch(const T&)`).
 
-### 8. Deprecated Migration Aliases
-
-The following legacy APIs remain available with `[[deprecated]]` diagnostics (or macro compatibility aliases) to ease upgrades:
-- `suite` / `tests` / `suite_builder` / `type_list` / `test_options` / `suite_options` / `reporter` -> `Suite` / `Tests` / `SuiteBuilder` / `TypeList` / `TestOptions` / `SuiteOptions` / `Reporter`
-- `Suite(name, [](SuiteBuilder& s) { ... })` -> `Suite(name, [] { ... })` with free `mtest::test` / `mtest::before_each`
-- Trailing `TestOptions` / `SuiteOptions` after the callable -> pass `"[tags]"` or `TestOptions{...}` *before* the callable
-- `expect_that` / `require_that` -> `expect(val, matcher)` / `require(val, matcher)`
-- `expect_any_throw` / `require_any_throw` -> `expect_throws(fn)` / `require_throws(fn)`
-- `constexpr_expect` / `constexpr_expect_eq` and `constexpr_test<Fn>(name)` -> `expect` / `expect_eq` and `constexpr_test(name, lambda)`
-- `MTEST_TYPED_LIST` / `TYPED_TEST_LIST` -> `TYPED` / `MTEST_TYPED`
-
 ---
 
 ## POSIX Crash Diagnostics
@@ -383,6 +372,6 @@ During test execution, `mtest` installs `sigaction` handlers (`SA_ONSTACK | SA_R
 - [cmake/](cmake/): `MtestDiscovery.cmake`, `MtestDiscoverScript.cmake`, `MtestHelpers.cmake`, `mtestConfig.cmake.in`
 - [include/mtest/macros.hpp](include/mtest/macros.hpp): Pure macro header
 - [src/](src/): Module interface `mtest`, partitions (`:types`, `:format`, `:context`, `:matchers`, `:expr`, `:assertions`, `:registry`, `:reporters`, `:runner`), private POSIX layer (`:platform` + `mtest-platform_posix.cpp`), implementation units, and `mtest_main.cpp`
-- [tests/](tests/): Self-tests, negative-compile test (`run_compile_fail.cmake`), diagnostics/reporter verification (`run_failure_modes.cmake`), and compatibility/opt-out tests
+- [tests/](tests/): Self-tests, negative-compile test (`run_compile_fail.cmake`), diagnostics/reporter verification (`run_failure_modes.cmake`), and macro opt-out tests
 - [examples/](examples/): Standalone out-of-tree `find_package(mtest)` consumer example
 - [LICENSE](LICENSE): MIT License

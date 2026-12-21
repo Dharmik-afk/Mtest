@@ -117,22 +117,4 @@ struct RunOptions {
     bool show_version{false};
 };
 
-// Deprecated snake_case type aliases
-using source_location [[deprecated("use mtest::SourceLocation instead")]] = SourceLocation;
-using string_view [[deprecated("use mtest::StringView instead")]] = StringView;
-using size_t [[deprecated("use mtest::SizeT instead")]] = SizeT;
-using test_status [[deprecated("use mtest::TestStatus instead")]] = TestStatus;
-using failure_kind [[deprecated("use mtest::FailureKind instead")]] = FailureKind;
-using reporter_kind [[deprecated("use mtest::ReporterKind instead")]] = ReporterKind;
-using color_mode [[deprecated("use mtest::ColorMode instead")]] = ColorMode;
-using abort_test_exception [[deprecated("use mtest::AbortTestException instead")]] = AbortTestException;
-using skip_test_exception [[deprecated("use mtest::SkipTestException instead")]] = SkipTestException;
-using assertion_failure [[deprecated("use mtest::AssertionFailure instead")]] = AssertionFailure;
-using test_options [[deprecated("use mtest::TestOptions instead")]] = TestOptions;
-using suite_options [[deprecated("use mtest::SuiteOptions instead")]] = SuiteOptions;
-using test_metadata [[deprecated("use mtest::TestMetadata instead")]] = TestMetadata;
-using test_result [[deprecated("use mtest::TestResult instead")]] = TestResult;
-using run_summary [[deprecated("use mtest::RunSummary instead")]] = RunSummary;
-using run_options [[deprecated("use mtest::RunOptions instead")]] = RunOptions;
-
 } // namespace mtest

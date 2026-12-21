@@ -12,9 +12,6 @@ concept Matcher = requires(const M& m, const T& value) {
     { m.describe() } -> std::convertible_to<std::string>;
 };
 
-template <typename M, typename T>
-concept matcher = Matcher<M, T>;
-
 } // namespace mtest
 
 export namespace mtest::detail {

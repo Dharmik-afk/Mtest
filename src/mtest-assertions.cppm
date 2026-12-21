@@ -367,55 +367,6 @@ constexpr void require(const T& value, const M& m, StringView msg = {}, SourceLo
     detail::check_matcher(value, m, FailureKind::requirement, msg, loc);
 }
 
-[[deprecated("use expect(...) instead (now constexpr)")]]
-constexpr bool constexpr_expect(
-    bool condition,
-    StringView expression = {},
-    SourceLocation loc = SourceLocation::current()) {
-    if consteval {
-        if (!condition) {
-            detail::constexpr_assertion_failed();
-        }
-        return condition;
-    } else {
-        return detail::record_assertion(
-            condition,
-            FailureKind::expectation,
-            expression.empty() ? "constexpr_expect" : expression,
-            {},
-            loc);
-    }
-}
-
-template <typename L, typename R>
-[[deprecated("use expect_eq(...) instead (now constexpr)")]]
-constexpr bool constexpr_expect_eq(
-    const L& lhs,
-    const R& rhs,
-    StringView expression = {},
-    SourceLocation loc = SourceLocation::current()) {
-    const bool ok = static_cast<bool>(lhs == rhs);
-    if consteval {
-        if (!ok) {
-            detail::constexpr_assertion_failed();
-        }
-        return ok;
-    } else {
-        if (ok) {
-            detail::record_pass();
-            return true;
-        }
-        detail::record_failure(AssertionFailure{
-            .message = {},
-            .expression = expression.empty() ? "lhs == rhs" : std::string{expression},
-            .expanded = stringify(lhs) + " == " + stringify(rhs),
-            .location = loc,
-            .kind = FailureKind::expectation,
-        });
-        return false;
-    }
-}
-
 template <typename L, typename R>
 constexpr bool expect_eq(const L& lhs, const R& rhs, StringView msg = {}, SourceLocation loc = SourceLocation::current()) {
     return detail::check_binary(lhs, rhs, [](const auto& a, const auto& b) { return a == b; }, "==", FailureKind::expectation, msg, loc);
@@ -486,20 +437,6 @@ constexpr void require_near(const L& lhs, const R& rhs, const Tol& tol, StringVi
     detail::check_near(lhs, rhs, tol, FailureKind::requirement, msg, loc);
 }
 
-template <typename T, typename M>
-    requires Matcher<M, T>
-[[deprecated("use expect(value, matcher) instead")]]
-constexpr bool expect_that(const T& value, const M& m, StringView msg = {}, SourceLocation loc = SourceLocation::current()) {
-    return expect(value, m, msg, loc);
-}
-
-template <typename T, typename M>
-    requires Matcher<M, T>
-[[deprecated("use require(value, matcher) instead")]]
-constexpr void require_that(const T& value, const M& m, StringView msg = {}, SourceLocation loc = SourceLocation::current()) {
-    require(value, m, msg, loc);
-}
-
 template <typename Exc = void, typename Fn>
 bool expect_throws(Fn&& fn, StringView msg = {}, SourceLocation loc = SourceLocation::current()) {
     if constexpr (std::is_void_v<Exc>) {
@@ -516,18 +453,6 @@ void require_throws(Fn&& fn, StringView msg = {}, SourceLocation loc = SourceLoc
     } else {
         detail::check_throws<Exc>(std::forward<Fn>(fn), FailureKind::requirement, msg, loc);
     }
-}
-
-template <typename Fn>
-[[deprecated("use expect_throws(fn) instead")]]
-bool expect_any_throw(Fn&& fn, StringView msg = {}, SourceLocation loc = SourceLocation::current()) {
-    return detail::check_any_throw(std::forward<Fn>(fn), FailureKind::expectation, msg, loc);
-}
-
-template <typename Fn>
-[[deprecated("use require_throws(fn) instead")]]
-void require_any_throw(Fn&& fn, StringView msg = {}, SourceLocation loc = SourceLocation::current()) {
-    detail::check_any_throw(std::forward<Fn>(fn), FailureKind::requirement, msg, loc);
 }
 
 template <typename Fn>

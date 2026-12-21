@@ -67,9 +67,6 @@
 #define MTEST_TEST(name, ...) \
     MTEST_DETAIL_CASE_IMPL(__COUNTER__, name __VA_OPT__(,) __VA_ARGS__)
 
-#define MTEST_CASE(name, ...) \
-    MTEST_TEST(name __VA_OPT__(,) __VA_ARGS__)
-
 #define MTEST_DETAIL_FIXTURE_IMPL(id, fixture_type, name, ...) \
     struct MTEST_DETAIL_CAT(_mtest_fix_case_, id) : fixture_type { \
         void _mtest_run(); \
@@ -142,9 +139,6 @@
 #define MTEST_TYPED(name, type_param, ...) \
     MTEST_DETAIL_TYPED_IMPL(__COUNTER__, name, type_param, __VA_ARGS__)
 
-#define MTEST_TYPED_LIST(name, type_param, list_expr) \
-    MTEST_TYPED(name, type_param, list_expr)
-
 // Assertion macros
 #define MTEST_EXPECT(...) \
     ((void)::mtest::detail::record_assertion( \
@@ -193,20 +187,10 @@
 #define MTEST_REQUIRE_THROWS(expr, ...) \
     (::mtest::require_throws __VA_OPT__(<__VA_ARGS__>) ([&] { expr; }, #expr))
 
-#define MTEST_EXPECT_ANY_THROW(expr) \
-    ((void)::mtest::expect_any_throw([&] { expr; }, #expr))
-#define MTEST_REQUIRE_ANY_THROW(expr) \
-    (::mtest::require_any_throw([&] { expr; }, #expr))
-
 #define MTEST_EXPECT_NO_THROW(expr) \
     ((void)::mtest::expect_no_throw([&] { expr; }, #expr))
 #define MTEST_REQUIRE_NO_THROW(expr) \
     (::mtest::require_no_throw([&] { expr; }, #expr))
-
-#define MTEST_CONSTEXPR_EXPECT(...) \
-    ((void)::mtest::constexpr_expect(static_cast<bool>(__VA_ARGS__), #__VA_ARGS__))
-#define MTEST_CONSTEXPR_EXPECT_EQ(lhs, rhs) \
-    ((void)::mtest::constexpr_expect_eq((lhs), (rhs), #lhs " == " #rhs))
 
 #define MTEST_FAIL(...) (::mtest::fail(__VA_ARGS__))
 #define MTEST_FATAL(...) (::mtest::fatal_fail(__VA_ARGS__))
@@ -254,18 +238,6 @@
     #define FATAL MTEST_FATAL
     #define SKIP MTEST_SKIP
     #define INFO MTEST_INFO
-
-    // Legacy compatibility aliases
-    #define TEST_CASE MTEST_CASE
-    #define TEST_FIXTURE MTEST_FIXTURE
-    #define PARAMETERIZED_TEST MTEST_PARAMETERIZED
-    #define TYPED_TEST MTEST_TYPED
-    #define TYPED_TEST_LIST MTEST_TYPED_LIST
-    #define CONSTEXPR_EXPECT MTEST_CONSTEXPR_EXPECT
-    #define CONSTEXPR_EXPECT_EQ MTEST_CONSTEXPR_EXPECT_EQ
-    #define EXPECT_ANY_THROW MTEST_EXPECT_ANY_THROW
-    #define REQUIRE_ANY_THROW MTEST_REQUIRE_ANY_THROW
-    #define FATAL_FAIL MTEST_FATAL
 #endif
 
 #endif // MTEST_MACROS_HPP
