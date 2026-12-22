@@ -45,7 +45,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-To install `mtest` and build the standalone consumer example under `examples/`:
+To install `mtest` and build all standalone pure-module consumer examples under `examples/`:
 
 ```bash
 cmake --install build --prefix build/install_prefix
@@ -55,6 +55,8 @@ cmake -S examples -B build/example_build -G Ninja \
 cmake --build build/example_build
 ctest --test-dir build/example_build --output-on-failure
 ```
+
+Each feature example (`assertions`, `suites_and_hooks`, `fixtures`, `sections`, `parameterized`, `typed`, `constexpr`, `matchers`) is also an independent CMake project and can be configured directly (e.g., `cmake -S examples/matchers -B build/example_matchers ...`); see [examples/README.md](examples/README.md) for the full guide.
 
 ### Build Options
 
@@ -373,5 +375,5 @@ During test execution, `mtest` installs `sigaction` handlers (`SA_ONSTACK | SA_R
 - [include/mtest/macros.hpp](include/mtest/macros.hpp): Pure macro header
 - [src/](src/): Module interface `mtest`, partitions (`:types`, `:format`, `:context`, `:matchers`, `:expr`, `:assertions`, `:registry`, `:reporters`, `:runner`), private POSIX layer (`:platform` + `mtest-platform_posix.cpp`), implementation units, and `mtest_main.cpp`
 - [tests/](tests/): Self-tests, negative-compile test (`run_compile_fail.cmake`), diagnostics/reporter verification (`run_failure_modes.cmake`), and macro opt-out tests
-- [examples/](examples/): Standalone out-of-tree `find_package(mtest)` consumer example
+- [examples/](examples/): Feature-split standalone out-of-tree `find_package(mtest)` consumer examples (`assertions/`, `suites_and_hooks/`, `fixtures/`, `sections/`, `parameterized/`, `typed/`, `constexpr/`, `matchers/`) with an umbrella `CMakeLists.txt` and [examples/README.md](examples/README.md)
 - [LICENSE](LICENSE): MIT License

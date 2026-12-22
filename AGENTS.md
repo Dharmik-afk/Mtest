@@ -4,12 +4,66 @@ Guidance for AI coding agents working in the **Mtest (`mtest`)** repository.
 
 ## Project Overview
 
-`mtest` is a POSIX-first **C++23 module testing library** designed natively for **CMake 4.5+** (`import std;` and `FILE_SET CXX_MODULES`).
+`mtest` (v0.1.0) is a POSIX-first **C++23 module testing library** designed natively for **CMake 4.5+** (`import std;` and `FILE_SET CXX_MODULES`).
 
-It uses a strict **hybrid module + pure macro header** architecture:
-- **`src/mtest.cppm`** (`export module mtest;`) and its `export module mtest:*` partitions provide all C++ types, assertions, matchers, section tracking, registry, reporters, and CLI runner.
-- **`include/mtest/macros.hpp`** contains pure preprocessor `#define` macros only, with short unprefixed macros (`TEST`, `EXPECT`, `REQUIRE`, `SECTION`, `SUITE_BEGIN`, etc.) enabled by default (`MTEST_NO_SHORT_MACROS` to opt out).
+It uses a strict **hybrid module + pure macro header** architecture supporting three consumer patterns:
+- **Pure macro-free C++23 module API** (`import mtest;`): Zero-boilerplate registration (`mtest::Suite`, `mtest::Tests`, `mtest::test`, `mtest::constexpr_test`, `mtest::parameterized`, `mtest::typed`), matchers, sections, and `constexpr`-capable `expect*`/`require*` assertions.
+- **Hybrid module + pure macro header** (`import mtest;` + `#include <mtest/macros.hpp>`): Pure preprocessor `#define` macros with short unprefixed aliases (`TEST`, `EXPECT`, `REQUIRE`, `SECTION`, `SUITE_BEGIN`, etc.) enabled by default (`MTEST_NO_SHORT_MACROS` to opt out). Compiles in consumer TUs even without `import std;`.
+- **Named module Global Module Fragment (GMF)**: Including `<mtest/macros.hpp>` inside `module;` before `export module ...;` and `import mtest;`.
 - **`src/mtest-platform_posix.cpp`** isolates all POSIX headers and syscalls inside a private module implementation unit (`module mtest;`).
+
+---
+
+## Architecture & Execution Model
+
+### Public & Internal Module Dependency Graph
+
+```text
+export module mtest; (src/mtest.cppm)
+ ├── :types                                                        (src/mtest-types.cppm)
+ ├── :format     ──▶ :types                                        (src/mtest-format.cppm)
+ ├── :context    ──▶ :types                                        (src/mtest-context.cppm)
+ ├── :matchers   ──▶ :types, :format                               (src/mtest-matchers.cppm)
+ ├── :expr       ──▶ :types, :format                               (src/mtest-expr.cppm)
+ ├── :assertions ──▶ :types, :format, :context, :expr, :matchers   (src/mtest-assertions.cppm)
+ ├── :registry   ──▶ :types, :format, :assertions                  (src/mtest-registry.cppm)
+ ├── :reporters  ──▶ :types                                        (src/mtest-reporters.cppm)
+ └── :runner     ──▶ :types                                        (src/mtest-runner.cppm)
+
+Private implementation units (`module mtest;`) ──▶ :platform (`module mtest:platform;`, PRIVATE)
+ ├── src/mtest-platform_posix.cpp
+ ├── src/mtest-reporters_impl.cpp
+ └── src/mtest-runner_impl.cpp
+```
+
+### Registration & Scoping Model
+1. **Singleton Registry (`src/mtest-registry.cppm`)**: Static-initialization helpers register `SuiteRecord` nodes and `TestEntry` items (`UniqueTask` type-erased callables) into `mtest::detail::Registry::instance()`. Duplicate test IDs (`suite::name`) are automatically disambiguated (`" #2"`, `" #3"`).
+2. **Suite Inheritance**: Nested suites inherit parent name prefixes (`parent::child`), deduplicated tags, and skip flags/reasons via `SuiteRecord::parent_index`.
+3. **Dual Scoping Mechanisms**:
+   - *Module API*: `mtest::Suite` and `mtest::Tests` push onto `Registry::active_suite_stack_` via `SuiteScope` while running their setup lambda.
+   - *Macros*: `MTEST_SUITE_BEGIN` opens a numbered namespace defining `mtest_active_suite_id()` / `mtest_active_suite()`, shadowing `mtest::detail::suite_fallback` for nested `AutoRegistrar` / `HookRegistrar` expansions.
+
+### Assertions, Sections & `constexpr` Checks
+- **Expression Decomposition (`src/mtest-expr.cppm`)**: `EXPECT(...)` / `REQUIRE(...)` expand to `ExprLhs{} <= expr`, returning `ExprLhsRef<T>` or `ExprResult` so comparison operands are formatted on failure while preserving short-circuit `&&`/`||` and single-operand boolean checks. Unparenthesized `&`, `|`, and `^` fail at compile time via C++23 `static_assert(false, ...)`.
+- **Control-Flow Exceptions (`src/mtest-types.cppm`)**: `AbortTestException` (`REQUIRE`/`FATAL`) and `SkipTestException` (`SKIP`) intentionally do **not** inherit from `std::exception` so `expect_throws<std::exception>` never intercepts test control flow.
+- **Compile-Time Evaluation (`src/mtest-assertions.cppm`)**: Inside `if consteval`, failing assertions invoke the non-`constexpr` sentinel `detail::constexpr_assertion_failed()`, which triggers a compile error during `consteval verify_consteval<Fn>()` inside `constexpr_test` / `CONSTEXPR_TEST`.
+- **Sections (`src/mtest-context.cppm`)**: `TestContext` builds a persistent tree of `SectionNode`s and replays the test body across passes (`begin_pass()` / `end_pass()`), executing one uncompleted leaf path per pass to isolate local state without re-allocating separate tests.
+
+### Test Runner, Lifecycle Hooks & Exit Codes (`src/mtest-runner_impl.cpp`)
+1. `parse_args` parses CLI flags (exact ID, substring/glob `*`/`?` filters, repeatable `--tag`/`--exclude-tag`, `--reporter=console|json|junit|tap`, `--output`, `--color=auto|always|never`, `--shuffle`/`--seed` via `std::mt19937_64`, `--fail-fast`, `--ctest-skip-exit`, `-v`/`-q`).
+2. `run_all` installs `CrashHandlerGuard`, pre-computes `suite_remaining_active` counts per suite in the ancestor chain of each non-skipped selected test, and iterates selected entries:
+   - **`before_all`**: Runs top-down once per suite before its first active test; failures propagate to descendant tests via `suite_before_all_error`.
+   - **`run_single_test` loop**: For each section pass, runs `before_each` hooks top-down, executes the test body inside `ActiveContextScope`, and runs `after_each` hooks bottom-up (unless skipped).
+   - **`after_all`**: Runs bottom-up when `suite_remaining_active[sidx]` reaches `0`.
+3. **Exit Codes**: `0` (all passed, or skipped without `--ctest-skip-exit`), `1` (any failure), `2` (invalid CLI option or `--output` open error), `77` (`--ctest-skip-exit` when all executed tests were skipped).
+
+### POSIX Crash Diagnostics (`src/mtest-platform_posix.cpp`)
+- `CrashHandlerGuard` registers `sigaction` (`SA_ONSTACK | SA_RESETHAND`) with a dynamically allocated `sigaltstack` (`max(SIGSTKSZ, 64 KiB)`) for `SIGSEGV`, `SIGABRT`, `SIGFPE`, and `SIGBUS`.
+- `g_section_observer` updates a pre-formatted static 256-byte buffer (`g_active_test`, length guarded by `volatile sig_atomic_t`) via `set_active_crash_context`. On fatal signal, `crash_signal_handler` writes `[CRASH] signal <N> in test: <id>` via async-signal-safe `::write(STDERR_FILENO, ...)` and re-raises with `::raise(sig)`.
+
+### CMake & CTest Discovery Pipeline (`cmake/`)
+- `mtest_add_test` (`MtestHelpers.cmake`) auto-classifies `.cppm`/`.ixx`/`.mpp`/`.mxx` sources into `FILE_SET CXX_MODULES`, sets `cxx_std_23` / `CXX_EXTENSIONS OFF` / `CXX_SCAN_FOR_MODULES ON`, links `mtest::main` + `mtest::mtest`, and calls `mtest_discover_tests`.
+- `mtest_discover_tests` (`MtestDiscovery.cmake`) writes per-config `*_discover_cfg_$<CONFIG>.cmake` and `*_include_$<CONFIG>.cmake` (registered in `TEST_INCLUDE_FILES`). At `POST_BUILD` (default) or `PRE_TEST`, `MtestDiscoverScript.cmake` runs `<exe> --list-tests-json` (15 s default timeout), parses JSON via `string(JSON ...)`, and emits positional `add_test("<name>" "<exe>" "--exact=<id>" "--ctest-skip-exit" ...)` entries with `SKIP_RETURN_CODE 77` and `LABELS` from suite names and tags.
 
 ---
 
@@ -23,13 +77,20 @@ cmake -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++
 cmake --build build
 ctest --test-dir build --output-on-failure
 
-# Verify package installation and out-of-tree find_package(mtest) consumer build
+# Verify package installation and all out-of-tree find_package(mtest) consumer examples
 cmake --install build --prefix build/install_prefix
 cmake -S examples -B build/example_build -G Ninja \
   -DCMAKE_CXX_COMPILER=clang++ \
   -DCMAKE_PREFIX_PATH="$PWD/build/install_prefix"
 cmake --build build/example_build
 ctest --test-dir build/example_build --output-on-failure
+
+# Or configure and test any single feature example standalone (e.g. matchers)
+cmake -S examples/matchers -B build/example_matchers -G Ninja \
+  -DCMAKE_CXX_COMPILER=clang++ \
+  -DCMAKE_PREFIX_PATH="$PWD/build/install_prefix"
+cmake --build build/example_matchers
+ctest --test-dir build/example_matchers --output-on-failure
 ```
 
 Useful direct CLI checks:
@@ -98,10 +159,18 @@ Private internal partition and implementation units (never listed in `PUBLIC FIL
 - **`tests/compile_fail/constexpr_fail.cpp`** — Negative compile fixture intentionally failing `EXPECT_EQ(1 + 1, 3)` inside `CONSTEXPR_TEST`.
 - **`tests/run_compile_fail.cmake`** — CTest driver script building `mtest_compile_fail_constexpr` and asserting build failure matching `"constexpr_assertion_failed"`.
 
-### Out-of-Tree Consumer Example (`examples/`)
-- **`examples/CMakeLists.txt`** — Standalone consumer build verifying installed `find_package(mtest CONFIG REQUIRED)` and `mtest_add_test`.
-- **`examples/calc.cppm`** — Example C++23 module (`export module calc;`) consumed by `calc_tests`.
-- **`examples/calc_test.cpp`** — Example consumer test executable exercising the pure macro-free `mtest::Suite` API, `constexpr_test`, matchers, and exception assertions against installed `mtest`.
+### Out-of-Tree Consumer Examples (`examples/`)
+- **`examples/CMakeLists.txt`** — Umbrella consumer driver configuring `find_package(mtest CONFIG REQUIRED)`, `CMAKE_EXPORT_COMPILE_COMMANDS ON`, and all eight standalone feature subdirectories.
+- **`examples/.clangd`** — Points `clangd` (`CompileFlags.CompilationDatabase`) at `../build/example_build` so LSP inspection inside `examples/` resolves installed `mtest` and example module BMIs instead of the root `build/compile_commands.json`.
+- **`examples/README.md`** — Guide listing all eight feature examples, umbrella/standalone build commands, and LSP `compile_commands.json` setup.
+- **`examples/assertions/`** (`CMakeLists.txt`, `calc.cppm`, `assertions_test.cpp`) — Standalone `calc` static module library + `assertions_example_tests` demonstrating `expect*`/`require*`, `expect_near`, typed/untyped `expect_throws`, and `expect_no_throw`.
+- **`examples/suites_and_hooks/`** (`CMakeLists.txt`, `session.cppm`, `suites_and_hooks_test.cpp`) — Standalone direct-`.cppm` `suites_hooks_example_tests` demonstrating nested `Suite` inheritance, `Tests`, standalone `test`, lifecycle hooks (`before_all`/`after_all`/`before_each`/`after_each`), `info`, and skips.
+- **`examples/fixtures/`** (`CMakeLists.txt`, `ledger.cppm`, `fixtures_test.cpp`) — Standalone `ledger` static module library + `fixtures_example_tests` demonstrating deduced and explicit per-test fixtures with fresh state isolation.
+- **`examples/sections/`** (`CMakeLists.txt`, `cart.cppm`, `sections_test.cpp`) — Standalone direct-`.cppm` `sections_example_tests` demonstrating nested Catch2-style functional `mtest::section` branching and leaf replay verification.
+- **`examples/parameterized/`** (`CMakeLists.txt`, `math_utils.cppm`, `parameterized_test.cpp`) — Standalone direct-`.cppm` `parameterized_example_tests` demonstrating `mtest::parameterized` with initializer lists, ranges, tuple unpacking, and heterogeneous tuples.
+- **`examples/typed/`** (`CMakeLists.txt`, `ring_buffer.cppm`, `typed_test.cpp`) — Standalone direct-`.cppm` `typed_example_tests` demonstrating `mtest::typed<Ts...>` and `mtest::TypeList` on generic `RingBuffer<T, Capacity>`.
+- **`examples/constexpr/`** (`CMakeLists.txt`, `cx_math.cppm`, `constexpr_test.cpp`) — Standalone `cx_math` static module library + `constexpr_example_tests` demonstrating `mtest::constexpr_test`, `type_name<T>()`, and C++23 `constexpr std::vector`/`std::string`.
+- **`examples/matchers/`** (`CMakeLists.txt`, `semver.cppm`, `matchers_test.cpp`) — Standalone `semver` static module library + `matchers_example_tests` demonstrating built-in/combinator/`optional`/`expected` matchers, custom `Matcher`, and `std::formatter` integration with `stringify`.
 
 ---
 
