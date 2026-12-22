@@ -1,0 +1,24 @@
+#pragma once
+#ifndef MTEST_VERSION_HPP
+#define MTEST_VERSION_HPP
+
+// Pure preprocessor header (auto-generated from VERSION; do not edit manually):
+// zero #includes, zero C++ declarations, zero std:: identifiers.
+#define MTEST_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define MTEST_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define MTEST_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define MTEST_VERSION_STRING "@PROJECT_VERSION@"
+
+#define MTEST_VERSION_ENCODE(major, minor, patch) \
+    (((major) * 1000000L) + ((minor) * 1000L) + (patch))
+
+#define MTEST_VERSION \
+    MTEST_VERSION_ENCODE(MTEST_VERSION_MAJOR, MTEST_VERSION_MINOR, MTEST_VERSION_PATCH)
+
+#define MTEST_VERSION_AT_LEAST(major, minor, patch) \
+    ((MTEST_VERSION_MAJOR > (major)) || \
+     (MTEST_VERSION_MAJOR == (major) && MTEST_VERSION_MINOR > (minor)) || \
+     (MTEST_VERSION_MAJOR == (major) && MTEST_VERSION_MINOR == (minor) && \
+      MTEST_VERSION_PATCH >= (patch)))
+
+#endif // MTEST_VERSION_HPP

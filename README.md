@@ -71,7 +71,7 @@ Each feature example (`assertions`, `suites_and_hooks`, `fixtures`, `sections`, 
 
 ### Installed Package (`find_package`)
 
-`find_package(mtest CONFIG REQUIRED)` provides `mtest::mtest`, `mtest::main`, `mtest_add_test(...)`, `mtest_add_test_executable(...)`, and `mtest_discover_tests(...)`:
+`find_package(mtest CONFIG REQUIRED)` provides `mtest::mtest`, `mtest::main`, `mtest_add_test(...)`, `mtest_add_test_executable(...)`, and `mtest_discover_tests(...)` with CMake `SemanticVersion` package compatibility (`0.x.y` pins minor compatibility; `>=1.x.y` pins major compatibility):
 
 ```cmake
 cmake_minimum_required(VERSION 4.5)
@@ -343,6 +343,23 @@ Custom types with a `std::formatter<T>` specialization are automatically formatt
 
 ---
 
+## Versioning (SemVer `MAJOR.MINOR.PATCH`)
+
+`mtest` follows Semantic Versioning (`MAJOR.MINOR.PATCH`) with [VERSION](https://github.com/Dharmik-afk/Mtest/blob/main/VERSION) as the single source of truth:
+
+- **CMake & Packaging**: `CMakeLists.txt` reads and validates `VERSION`, tracks it via `CMAKE_CONFIGURE_DEPENDS`, generates the versioned module/header files, and writes `mtestConfigVersion.cmake` using `COMPATIBILITY SemanticVersion` (`0.x.y` matches same minor; `>=1.x.y` matches same major).
+- **C++23 Module API (`import mtest;`)**: Exposes `constexpr`-capable `mtest::Version`, `mtest::version()`, `mtest::version_major`, `mtest::version_minor`, `mtest::version_patch`, `mtest::version_string`, `mtest::version_at_least(maj, min, pat)`, and `Version::is_compatible_with(...)` (plus `mtest::stringify(ver)`).
+- **Preprocessor Macros (`#include <mtest/version.hpp>`)**: Pure preprocessor header (zero `#include`s, zero C++ declarations) defining `MTEST_VERSION_MAJOR`, `MTEST_VERSION_MINOR`, `MTEST_VERSION_PATCH`, `MTEST_VERSION_STRING`, `MTEST_VERSION`, `MTEST_VERSION_ENCODE(maj, min, pat)`, and `MTEST_VERSION_AT_LEAST(maj, min, pat)`.
+- **Bumping Versions**: Use `./scripts/bump_version.sh`:
+  ```bash
+  ./scripts/bump_version.sh --current
+  ./scripts/bump_version.sh patch --dry-run
+  ./scripts/bump_version.sh minor --sync-docs
+  ./scripts/bump_version.sh 1.0.0 --sync-docs
+  ```
+
+---
+
 ## POSIX Crash Diagnostics
 
 During test execution, `mtest` installs `sigaction` handlers (`SA_ONSTACK | SA_RESETHAND`) with a dynamically sized `sigaltstack` for `SIGSEGV`, `SIGABRT`, `SIGFPE`, and `SIGBUS`. On fatal signals, an async-signal-safe handler writes `[CRASH] signal <N> in test: <active_test_and_section>` to `stderr` and re-raises the signal to preserve exit status `128 + sig` and core dumps.
@@ -370,10 +387,12 @@ During test execution, `mtest` installs `sigaction` handlers (`SA_ONSTACK | SA_R
 
 ## Repository Layout
 
-- [CMakeLists.txt](https://github.com/Dharmik-afk/Mtest/blob/main/CMakeLists.txt): Top-level CMake 4.5+ build, toolchain validation, and install/export rules
+- [VERSION](https://github.com/Dharmik-afk/Mtest/blob/main/VERSION): Canonical `MAJOR.MINOR.PATCH` version source of truth
+- [CMakeLists.txt](https://github.com/Dharmik-afk/Mtest/blob/main/CMakeLists.txt): Top-level CMake 4.5+ build, version validation, toolchain validation, and install/export rules
 - [cmake/](https://github.com/Dharmik-afk/Mtest/tree/main/cmake): `MtestDiscovery.cmake`, `MtestDiscoverScript.cmake`, `MtestHelpers.cmake`, `mtestConfig.cmake.in`
-- [include/mtest/macros.hpp](https://github.com/Dharmik-afk/Mtest/blob/main/include/mtest/macros.hpp): Pure macro header
-- [src/](https://github.com/Dharmik-afk/Mtest/tree/main/src): Module interface `mtest`, partitions (`:types`, `:format`, `:context`, `:matchers`, `:expr`, `:assertions`, `:registry`, `:reporters`, `:runner`), private POSIX layer (`:platform` + `mtest-platform_posix.cpp`), implementation units, and `mtest_main.cpp`
+- [include/mtest/](https://github.com/Dharmik-afk/Mtest/tree/main/include/mtest): Pure macro header (`macros.hpp`) and generated version macro header template (`version.hpp.in`)
+- [scripts/](https://github.com/Dharmik-afk/Mtest/tree/main/scripts): Version bump helper (`bump_version.sh`)
+- [src/](https://github.com/Dharmik-afk/Mtest/tree/main/src): Module interface `mtest`, partitions (`:version` via `mtest-version.cppm.in`, `:types`, `:format`, `:context`, `:matchers`, `:expr`, `:assertions`, `:registry`, `:reporters`, `:runner`), private POSIX layer (`:platform` + `mtest-platform_posix.cpp`), implementation units, and `mtest_main.cpp`
 - [tests/](https://github.com/Dharmik-afk/Mtest/tree/main/tests): Self-tests, negative-compile test (`run_compile_fail.cmake`), diagnostics/reporter verification (`run_failure_modes.cmake`), and macro opt-out tests
 - [examples/](https://github.com/Dharmik-afk/Mtest/tree/main/examples): Feature-split standalone out-of-tree `find_package(mtest)` consumer examples (`assertions/`, `suites_and_hooks/`, `fixtures/`, `sections/`, `parameterized/`, `typed/`, `constexpr/`, `matchers/`) with an umbrella `CMakeLists.txt` and [examples/README.md](https://github.com/Dharmik-afk/Mtest/blob/main/examples/README.md)
 - [LICENSE](https://github.com/Dharmik-afk/Mtest/blob/main/LICENSE): MIT License

@@ -1,5 +1,6 @@
-// Deliberately omit `import std;` here and include `<mtest/macros.hpp>` BEFORE `import mtest;`
-// to prove pure-macro header + module hybrid compatibility without std visibility.
+// Deliberately omit `import std;` here and include `<mtest/macros.hpp>` and `<mtest/version.hpp>`
+// BEFORE `import mtest;` to prove pure-macro headers + module hybrid compatibility without std visibility.
+#include <mtest/version.hpp>
 #include <mtest/macros.hpp>
 
 import mtest;
@@ -92,4 +93,8 @@ SUITE_END()
 TEST("outside any suite falls back to empty suite") {
     EXPECT_EQ(sample::safe_div(42, 6), 7);
     EXPECT_EQ(g_macro_hook_counter, 0);
+    EXPECT_EQ(::mtest::version_major, MTEST_VERSION_MAJOR);
+    EXPECT_EQ(::mtest::version_minor, MTEST_VERSION_MINOR);
+    EXPECT_EQ(::mtest::version_patch, MTEST_VERSION_PATCH);
+    EXPECT_EQ(::mtest::version_string, MTEST_VERSION_STRING);
 }

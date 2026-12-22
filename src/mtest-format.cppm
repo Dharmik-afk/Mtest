@@ -2,6 +2,7 @@ export module mtest:format;
 
 import std;
 import :types;
+import :version;
 
 namespace mtest::detail {
 
@@ -116,6 +117,8 @@ std::string stringify(const T& value) {
         return detail::quote_string(value);
     } else if constexpr (std::is_array_v<U> && std::is_same_v<std::remove_extent_t<U>, char>) {
         return detail::quote_string(std::string_view(value));
+    } else if constexpr (std::is_same_v<U, Version>) {
+        return value.to_string();
     } else if constexpr (detail::IsOptional<U>::value) {
         if (!value.has_value()) {
             return "nullopt";

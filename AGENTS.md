@@ -20,8 +20,9 @@ It uses a strict **hybrid module + pure macro header** architecture supporting t
 
 ```text
 export module mtest; (src/mtest.cppm)
+ ├── :version                                                      (generated from src/mtest-version.cppm.in)
  ├── :types                                                        (src/mtest-types.cppm)
- ├── :format     ──▶ :types                                        (src/mtest-format.cppm)
+ ├── :format     ──▶ :types, :version                              (src/mtest-format.cppm)
  ├── :context    ──▶ :types                                        (src/mtest-context.cppm)
  ├── :matchers   ──▶ :types, :format                               (src/mtest-matchers.cppm)
  ├── :expr       ──▶ :types, :format                               (src/mtest-expr.cppm)
@@ -107,7 +108,9 @@ Useful direct CLI checks:
 
 ### Root & Documentation
 - **`.gitignore`** — Excludes build directories (`build/`, `cmake-build-*/`, `install_prefix/`) and editor/tooling caches.
-- **`CMakeLists.txt`** — Top-level CMake 4.5+ build: Ninja/POSIX toolchain checks, `if(PROJECT_IS_TOP_LEVEL)` guards, `mtest` and `mtest_main` targets (`FILE_SET CXX_MODULES` + `HEADERS`), and `MTEST_INSTALL` export/install rules.
+- **`VERSION`** — Canonical SemVer `MAJOR.MINOR.PATCH` version file read and validated by `CMakeLists.txt` (tracked via `CMAKE_CONFIGURE_DEPENDS`).
+- **`CMakeLists.txt`** — Top-level CMake 4.5+ build: `VERSION` parsing, Ninja/POSIX toolchain checks, `if(PROJECT_IS_TOP_LEVEL)` guards, `mtest` and `mtest_main` targets (`FILE_SET CXX_MODULES` + `HEADERS` including generated version files), and `MTEST_INSTALL` export/install rules (`SemanticVersion` compatibility).
+- **`scripts/bump_version.sh`** — POSIX `sh` helper to inspect, increment (`major`/`minor`/`patch`), or set `VERSION` with strict SemVer validation, `--dry-run`, and optional `--sync-docs`.
 - **`LICENSE`** — MIT License for the repository.
 - **`README.md`** — End-user documentation covering requirements, `find_package`/`FetchContent` CMake integration, pure-module/hybrid/GMF usage, matchers, `constexpr`/parameterized/typed tests, POSIX crash diagnostics, and CLI options.
 - **`AGENTS.md`** — Agent instructions, file inventory, module DAG, build/test commands, and architectural invariants.
@@ -118,15 +121,17 @@ Useful direct CLI checks:
 - **`cmake/MtestHelpers.cmake`** — Implements `mtest_add_test(...)` (auto-classifying positional `.cppm`/`.ixx`/`.mpp`/`.mxx` module sources vs regular sources, setting `cxx_std_23` / `CXX_EXTENSIONS OFF` / `CXX_SCAN_FOR_MODULES ON`, linking `mtest::main` + `mtest::mtest`, and wiring `mtest_discover_tests(...)`) plus the compatible `mtest_add_test_executable(...)` alias.
 - **`cmake/mtestConfig.cmake.in`** — Package configuration template expanded to `mtestConfig.cmake`, loading `mtestTargets.cmake`, `MtestDiscovery.cmake`, and `MtestHelpers.cmake` for `find_package(mtest)` consumers.
 
-### Public Macro Header (`include/mtest/`)
+### Public Headers (`include/mtest/`)
 - **`include/mtest/macros.hpp`** — Pure preprocessor `#define` header (zero `#include`s, zero C++ declarations, zero `std::` identifiers) providing short macros by default (`SUITE_BEGIN`/`SUITE_END`, `TEST`, `FIXTURE`, `SECTION`, `BEFORE_*`/`AFTER_*`, `CONSTEXPR_TEST`, `PARAMETERIZED`, `TYPED`, `EXPECT*`, `REQUIRE*`, `FAIL`, `FATAL`, `SKIP`, `INFO`), `MTEST_*` prefixed equivalents, and `MTEST_NO_SHORT_MACROS` opt-out.
+- **`include/mtest/version.hpp.in`** — Pure preprocessor template configured into `<mtest/version.hpp>` providing `MTEST_VERSION_MAJOR`, `MTEST_VERSION_MINOR`, `MTEST_VERSION_PATCH`, `MTEST_VERSION_STRING`, `MTEST_VERSION`, `MTEST_VERSION_ENCODE`, and `MTEST_VERSION_AT_LEAST`.
 
 ### C++23 Module Interfaces & Implementation Units (`src/`)
 
 Keep the public partition import graph **strictly acyclic**:
 
+- **`src/mtest-version.cppm.in`** (`:version`, generated to `mtest-version.cppm`) — Exports `Version`, `version()`, `version_major`, `version_minor`, `version_patch`, `version_string`, and `version_at_least()` with `constexpr` SemVer comparison and compatibility helpers.
 - **`src/mtest-types.cppm`** (`:types`) — Re-exports `SourceLocation`, `StringView`, `SizeT`; defines enums (`TestStatus`, `FailureKind`, `ReporterKind`, `ColorMode`), non-`std::exception` control-flow unwind types (`AbortTestException`, `SkipTestException`), and metadata/result/option structs.
-- **`src/mtest-format.cppm`** (`:format`) — Implements `stringify()` (primitives, escaped strings, `optional`, `expected`, `variant`, bounded ranges, tuples, enums, `std::formattable`, pointers), dual Clang/GCC `constexpr type_name<T>()`, and JSON/XML/ANSI helpers *(imports `:types`)*.
+- **`src/mtest-format.cppm`** (`:format`) — Implements `stringify()` (primitives, escaped strings, `Version`, `optional`, `expected`, `variant`, bounded ranges, tuples, enums, `std::formattable`, pointers), dual Clang/GCC `constexpr type_name<T>()`, and JSON/XML/ANSI helpers *(imports `:types`, `:version`)*.
 - **`src/mtest-context.cppm`** (`:context`) — Implements thread-local `TestContext`, Catch2-style persistent `SectionNode` tree, `SectionGuard`, `mtest::section()`, `mtest::info()` (plain `StringView` and `std::format` overloads), and the `g_section_observer` hook *(imports `:types`)*.
 - **`src/mtest-matchers.cppm`** (`:matchers`) — Defines `Matcher<M, T>` concept, `constexpr`-capable comparison/predicate/string/range/`optional`/`expected` matchers, and variadic `all_of`/`any_of`/`not_` combinators *(imports `:types`, `:format`)*.
 - **`src/mtest-expr.cppm`** (`:expr`) — `constexpr`-capable binary expression decomposer (`ExprLhs`, `ExprLhsRef<T>`, `ExprResult`) preserving short-circuit `&&`/`||`, supporting single-operand bool checks, and rejecting unparenthesized `&`/`|`/`^` via C++23 `static_assert(false, ...)` *(imports `:types`, `:format`)*.
@@ -154,6 +159,7 @@ Private internal partition and implementation units (never listed in `PUBLIC FIL
 - **`tests/test_matchers.cpp`** — Tests built-in matchers, `all_of`/`any_of`/`not_` combinators, custom matchers, unified `mtest::expect(val, matcher)`, and `std::formatter` integration with `mtest::stringify`.
 - **`tests/test_gmf_module.cppm`** — Tests `<mtest/macros.hpp>` placed inside the Global Module Fragment (`module;`) of a named C++23 module (`export module test_gmf_module;`).
 - **`tests/test_no_short_macros.cpp`** — Verifies `#define MTEST_NO_SHORT_MACROS` suppresses short aliases while keeping `MTEST_*` macros functional.
+- **`tests/test_version.cpp`** — Verifies `<mtest/version.hpp>` preprocessor macros, `mtest::Version`, `mtest::version()`, `constexpr` SemVer compatibility rules, and `mtest::stringify(Version)`.
 - **`tests/test_failure_modes.cpp`** — Standalone non-discovered executable (`NO_MAIN`, `NO_DISCOVER`) exercising failing `EXPECT`/`REQUIRE`, missing/uncaught exceptions, `--ctest-skip-exit`, invalid CLI flags, and `std::abort()` crash signals.
 - **`tests/run_failure_modes.cmake`** — CTest driver script verifying exit codes (`1`, `2`, `77`), failure output diagnostics, `[CRASH]` stderr reporting, `--fail-fast`, and JSON/JUnit/TAP/`--shuffle` reporters.
 - **`tests/compile_fail/constexpr_fail.cpp`** — Negative compile fixture intentionally failing `EXPECT_EQ(1 + 1, 3)` inside `CONSTEXPR_TEST`.
@@ -198,6 +204,7 @@ Do **not** break these rules when making changes:
    - `AbortTestException` and `SkipTestException` must **not** inherit from `std::exception` (so `expect_throws<std::exception>` never intercepts `REQUIRE` / `SKIP`).
    - Signal handlers in `src/mtest-platform_posix.cpp` must call only async-signal-safe primitives (`::write(STDERR_FILENO, ...)` + `::raise(sig)`), reading only from pre-formatted static buffers, and allocating `sigaltstack` dynamically with `SIGSTKSZ`.
    - Preserve the `run_single_test(...)` boundary in `src/mtest-runner_impl.cpp` for future `fork()`/`waitpid()` isolation.
+9. **Single source of truth for versioning**: Never hardcode `mtest`'s version literal (`0.1.0`) in C++ code or `CMakeLists.txt` messages—update `VERSION` (or use `scripts/bump_version.sh`) so `CMakeLists.txt`, `mtest:version`, `<mtest/version.hpp>`, `--version`, JSON output, and `mtestConfigVersion.cmake` stay synchronized.
 
 ---
 

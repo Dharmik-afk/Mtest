@@ -1,5 +1,6 @@
 export module mtest;
 
+export import :version;
 export import :types;
 export import :format;
 export import :context;

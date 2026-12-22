@@ -8,6 +8,7 @@ mtest_add_test(mtest_unit_tests
     test_parameterized.cpp
     test_matchers.cpp
     test_no_short_macros.cpp
+    test_version.cpp
 )
 
 mtest_add_test(mtest_failure_modes
@@ -22,6 +23,7 @@ add_test(
         "-DFAILURE_EXE=$<TARGET_FILE:mtest_failure_modes>"
         "-DUNIT_EXE=$<TARGET_FILE:mtest_unit_tests>"
         "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}"
+        "-DEXPECTED_VERSION=${PROJECT_VERSION}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/run_failure_modes.cmake"
 )
 

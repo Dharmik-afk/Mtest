@@ -165,7 +165,7 @@ public:
 
     void on_run_end(const RunSummary& summary) override {
         out_ << "{\n";
-        out_ << "  \"version\": \"0.1.0\",\n";
+        out_ << "  \"version\": \"" << escape_json(version_string) << "\",\n";
         out_ << "  \"summary\": {\n";
         out_ << "    \"total\": " << summary.total << ",\n";
         out_ << "    \"passed\": " << summary.passed << ",\n";

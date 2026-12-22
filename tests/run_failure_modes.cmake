@@ -1,5 +1,5 @@
-if(NOT DEFINED FAILURE_EXE OR NOT DEFINED UNIT_EXE OR NOT DEFINED WORK_DIR)
-    message(FATAL_ERROR "run_failure_modes.cmake requires FAILURE_EXE, UNIT_EXE, and WORK_DIR")
+if(NOT DEFINED FAILURE_EXE OR NOT DEFINED UNIT_EXE OR NOT DEFINED WORK_DIR OR NOT DEFINED EXPECTED_VERSION)
+    message(FATAL_ERROR "run_failure_modes.cmake requires FAILURE_EXE, UNIT_EXE, WORK_DIR, and EXPECTED_VERSION")
 endif()
 
 # 1. Failing EXPECT continues and exits 1 with expanded expression diagnostics
@@ -109,6 +109,21 @@ file(READ "${_json_out}" _json_txt)
 string(JSON _sum_failed GET "${_json_txt}" "summary" "failed")
 if(NOT _sum_failed EQUAL 0)
     message(FATAL_ERROR "JSON summary.failed expected 0, got ${_sum_failed}")
+endif()
+string(JSON _json_ver GET "${_json_txt}" "version")
+if(NOT _json_ver STREQUAL "${EXPECTED_VERSION}")
+    message(FATAL_ERROR "JSON version expected '${EXPECTED_VERSION}', got '${_json_ver}'")
+endif()
+
+execute_process(
+    COMMAND "${UNIT_EXE}" "--version"
+    RESULT_VARIABLE r_ver
+    OUTPUT_VARIABLE o_ver
+    ERROR_VARIABLE e_ver
+)
+string(STRIP "${o_ver}" o_ver_trimmed)
+if(NOT r_ver EQUAL 0 OR NOT o_ver_trimmed STREQUAL "mtest ${EXPECTED_VERSION}")
+    message(FATAL_ERROR "--version expected 'mtest ${EXPECTED_VERSION}' (rc=${r_ver}), got '${o_ver_trimmed}'\n${e_ver}")
 endif()
 
 execute_process(

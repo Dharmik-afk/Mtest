@@ -412,7 +412,7 @@ int run_all(const RunOptions& opts) {
         return 0;
     }
     if (opts.show_version) {
-        std::cout << "mtest 0.1.0\n";
+        std::cout << "mtest " << version_string << "\n";
         return 0;
     }
 

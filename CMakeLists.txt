@@ -1,9 +1,22 @@
 cmake_minimum_required(VERSION 4.5)
 
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" _mtest_raw_version)
+string(STRIP "${_mtest_raw_version}" MTEST_VERSION_STRING)
+if(NOT MTEST_VERSION_STRING MATCHES "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
+    message(FATAL_ERROR
+        "Invalid VERSION file '${CMAKE_CURRENT_SOURCE_DIR}/VERSION': '${MTEST_VERSION_STRING}'. "
+        "Expected strict SemVer MAJOR.MINOR.PATCH format (e.g., 0.1.0)."
+    )
+endif()
+
 project(mtest
-    VERSION 0.1.0
+    VERSION "${MTEST_VERSION_STRING}"
     DESCRIPTION "POSIX-first C++23 module testing library for CMake"
     LANGUAGES CXX
+)
+
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/VERSION"
 )
 
 # Fail fast on unsupported generators and POSIX toolchains for CMake 4.5+ `import std;`.
@@ -15,7 +28,7 @@ if(NOT CMAKE_GENERATOR MATCHES "^Ninja")
 endif()
 
 if(NOT UNIX)
-    message(FATAL_ERROR "mtest v0.1.0 currently supports POSIX platforms only.")
+    message(FATAL_ERROR "mtest v${PROJECT_VERSION} currently supports POSIX platforms only.")
 endif()
 
 if(APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16)
@@ -45,15 +58,31 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(MtestDiscovery)
 include(MtestHelpers)
 
+set(MTEST_GENERATED_SRC_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/src")
+set(MTEST_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
+
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/mtest-version.cppm.in"
+    "${MTEST_GENERATED_SRC_DIR}/mtest-version.cppm"
+    @ONLY
+)
+
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/mtest/version.hpp.in"
+    "${MTEST_GENERATED_INCLUDE_DIR}/mtest/version.hpp"
+    @ONLY
+)
+
 add_library(mtest STATIC)
 add_library(mtest::mtest ALIAS mtest)
 
 target_sources(mtest
     PUBLIC
         FILE_SET CXX_MODULES
-        BASE_DIRS src
+        BASE_DIRS src "${MTEST_GENERATED_SRC_DIR}"
         FILES
             src/mtest.cppm
+            "${MTEST_GENERATED_SRC_DIR}/mtest-version.cppm"
             src/mtest-types.cppm
             src/mtest-format.cppm
             src/mtest-context.cppm
@@ -65,9 +94,10 @@ target_sources(mtest
             src/mtest-runner.cppm
     PUBLIC
         FILE_SET HEADERS
-        BASE_DIRS include
+        BASE_DIRS include "${MTEST_GENERATED_INCLUDE_DIR}"
         FILES
             include/mtest/macros.hpp
+            "${MTEST_GENERATED_INCLUDE_DIR}/mtest/version.hpp"
     PRIVATE
         FILE_SET mtest_internal_modules
         TYPE CXX_MODULES
@@ -129,7 +159,7 @@ if(MTEST_INSTALL)
     write_basic_package_version_file(
         "${CMAKE_CURRENT_BINARY_DIR}/mtestConfigVersion.cmake"
         VERSION "${PROJECT_VERSION}"
-        COMPATIBILITY SameMajorVersion
+        COMPATIBILITY SemanticVersion
     )
 
     install(FILES

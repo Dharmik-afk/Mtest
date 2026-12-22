@@ -1,0 +1,93 @@
+export module mtest:version;
+
+import std;
+
+namespace mtest::detail {
+
+constexpr void append_decimal_u32(std::string& out, std::uint32_t value) {
+    if (value == 0) {
+        out.push_back('0');
+        return;
+    }
+    char digits[10]{};
+    std::size_t count = 0;
+    while (value > 0) {
+        digits[count++] = static_cast<char>('0' + (value % 10u));
+        value /= 10u;
+    }
+    while (count > 0) {
+        out.push_back(digits[--count]);
+    }
+}
+
+} // namespace mtest::detail
+
+export namespace mtest {
+
+struct Version {
+    std::uint32_t major{0};
+    std::uint32_t minor{0};
+    std::uint32_t patch{0};
+
+    constexpr auto operator<=>(const Version&) const noexcept = default;
+
+    [[nodiscard]] constexpr bool is_at_least(
+        std::uint32_t req_major,
+        std::uint32_t req_minor = 0,
+        std::uint32_t req_patch = 0) const noexcept {
+        return *this >= Version{req_major, req_minor, req_patch};
+    }
+
+    [[nodiscard]] constexpr bool is_at_least(const Version& required) const noexcept {
+        return *this >= required;
+    }
+
+    // Semantic Versioning 2.0.0 compatibility:
+    // - 0.x.y: minor bumps may break compatibility; patch bumps >= required are compatible.
+    // - >=1.x.y: major version must match and version must be >= required.
+    [[nodiscard]] constexpr bool is_compatible_with(const Version& required) const noexcept {
+        if (major != required.major) {
+            return false;
+        }
+        if (major == 0) {
+            return minor == required.minor && patch >= required.patch;
+        }
+        return *this >= required;
+    }
+
+    [[nodiscard]] constexpr bool is_compatible_with(
+        std::uint32_t req_major,
+        std::uint32_t req_minor = 0,
+        std::uint32_t req_patch = 0) const noexcept {
+        return is_compatible_with(Version{req_major, req_minor, req_patch});
+    }
+
+    [[nodiscard]] constexpr std::string to_string() const {
+        std::string out;
+        out.reserve(16);
+        detail::append_decimal_u32(out, major);
+        out.push_back('.');
+        detail::append_decimal_u32(out, minor);
+        out.push_back('.');
+        detail::append_decimal_u32(out, patch);
+        return out;
+    }
+};
+
+inline constexpr std::uint32_t version_major = @PROJECT_VERSION_MAJOR@u;
+inline constexpr std::uint32_t version_minor = @PROJECT_VERSION_MINOR@u;
+inline constexpr std::uint32_t version_patch = @PROJECT_VERSION_PATCH@u;
+inline constexpr std::string_view version_string{"@PROJECT_VERSION@"};
+
+[[nodiscard]] constexpr Version version() noexcept {
+    return Version{version_major, version_minor, version_patch};
+}
+
+[[nodiscard]] constexpr bool version_at_least(
+    std::uint32_t major,
+    std::uint32_t minor = 0,
+    std::uint32_t patch = 0) noexcept {
+    return version().is_at_least(major, minor, patch);
+}
+
+} // namespace mtest
