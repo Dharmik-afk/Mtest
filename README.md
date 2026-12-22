@@ -56,7 +56,7 @@ cmake --build build/example_build
 ctest --test-dir build/example_build --output-on-failure
 ```
 
-Each feature example (`assertions`, `suites_and_hooks`, `fixtures`, `sections`, `parameterized`, `typed`, `constexpr`, `matchers`) is also an independent CMake project and can be configured directly (e.g., `cmake -S examples/matchers -B build/example_matchers ...`); see [examples/README.md](examples/README.md) for the full guide.
+Each feature example (`assertions`, `suites_and_hooks`, `fixtures`, `sections`, `parameterized`, `typed`, `constexpr`, `matchers`) is also an independent CMake project and can be configured directly (e.g., `cmake -S examples/matchers -B build/example_matchers ...`); see [examples/README.md](https://github.com/Dharmik-afk/Mtest/blob/main/examples/README.md) for the full guide.
 
 ### Build Options
 
@@ -104,7 +104,7 @@ Global CMake mutations (`CMAKE_CXX_STANDARD`, `CMAKE_CXX_EXTENSIONS`, `CMAKE_CXX
 include(FetchContent)
 FetchContent_Declare(
     mtest
-    GIT_REPOSITORY https://github.com/your-org/mtest.git
+    GIT_REPOSITORY https://github.com/Dharmik-afk/Mtest.git
     GIT_TAG        v0.1.0
 )
 FetchContent_MakeAvailable(mtest)
@@ -370,10 +370,10 @@ During test execution, `mtest` installs `sigaction` handlers (`SA_ONSTACK | SA_R
 
 ## Repository Layout
 
-- [CMakeLists.txt](CMakeLists.txt): Top-level CMake 4.5+ build, toolchain validation, and install/export rules
-- [cmake/](cmake/): `MtestDiscovery.cmake`, `MtestDiscoverScript.cmake`, `MtestHelpers.cmake`, `mtestConfig.cmake.in`
-- [include/mtest/macros.hpp](include/mtest/macros.hpp): Pure macro header
-- [src/](src/): Module interface `mtest`, partitions (`:types`, `:format`, `:context`, `:matchers`, `:expr`, `:assertions`, `:registry`, `:reporters`, `:runner`), private POSIX layer (`:platform` + `mtest-platform_posix.cpp`), implementation units, and `mtest_main.cpp`
-- [tests/](tests/): Self-tests, negative-compile test (`run_compile_fail.cmake`), diagnostics/reporter verification (`run_failure_modes.cmake`), and macro opt-out tests
-- [examples/](examples/): Feature-split standalone out-of-tree `find_package(mtest)` consumer examples (`assertions/`, `suites_and_hooks/`, `fixtures/`, `sections/`, `parameterized/`, `typed/`, `constexpr/`, `matchers/`) with an umbrella `CMakeLists.txt` and [examples/README.md](examples/README.md)
-- [LICENSE](LICENSE): MIT License
+- [CMakeLists.txt](https://github.com/Dharmik-afk/Mtest/blob/main/CMakeLists.txt): Top-level CMake 4.5+ build, toolchain validation, and install/export rules
+- [cmake/](https://github.com/Dharmik-afk/Mtest/tree/main/cmake): `MtestDiscovery.cmake`, `MtestDiscoverScript.cmake`, `MtestHelpers.cmake`, `mtestConfig.cmake.in`
+- [include/mtest/macros.hpp](https://github.com/Dharmik-afk/Mtest/blob/main/include/mtest/macros.hpp): Pure macro header
+- [src/](https://github.com/Dharmik-afk/Mtest/tree/main/src): Module interface `mtest`, partitions (`:types`, `:format`, `:context`, `:matchers`, `:expr`, `:assertions`, `:registry`, `:reporters`, `:runner`), private POSIX layer (`:platform` + `mtest-platform_posix.cpp`), implementation units, and `mtest_main.cpp`
+- [tests/](https://github.com/Dharmik-afk/Mtest/tree/main/tests): Self-tests, negative-compile test (`run_compile_fail.cmake`), diagnostics/reporter verification (`run_failure_modes.cmake`), and macro opt-out tests
+- [examples/](https://github.com/Dharmik-afk/Mtest/tree/main/examples): Feature-split standalone out-of-tree `find_package(mtest)` consumer examples (`assertions/`, `suites_and_hooks/`, `fixtures/`, `sections/`, `parameterized/`, `typed/`, `constexpr/`, `matchers/`) with an umbrella `CMakeLists.txt` and [examples/README.md](https://github.com/Dharmik-afk/Mtest/blob/main/examples/README.md)
+- [LICENSE](https://github.com/Dharmik-afk/Mtest/blob/main/LICENSE): MIT License
